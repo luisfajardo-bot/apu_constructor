@@ -120,3 +120,42 @@ def test_chat_de_consulta_cuenta_lo_de_adentro_del_subapu(tmp_path):
         # huérfano en Principal: cae al histórico (700 > 0) pero alerta
         ApuComponent("B", D, "0000", "INSUMO INEXISTENTE", "UN", 1.0, 700.0)])
     assert "revisar: 1 de 2 componentes" in resolver(a, "{{costo:apu:A|DIURNO}}")
+
+
+def test_dos_filas_con_el_mismo_subapu_alertan_las_dos(alm_np):
+    """El motor es COMPARTIDO entre filas y memoiza el sub-APU: la segunda fila lo
+    encuentra en el caché y tiene que alertar igual que la primera."""
+    alm, lid = alm_np
+    items = _item() + [LicitacionItem(item="2", descripcion="MURO 2", unidad="M3",
+                                      cantidad=1, precio_contractual=100000.0, shift=D)]
+    cid = svc.construir_corrida(alm, "lic.xlsx", items, D, False, lista_precios_id=lid)
+    svc.confirmar_item(alm, cid, 0, "A", D)
+    svc.confirmar_item(alm, cid, 1, "A", D)
+    for it in svc.vista_corrida(alm, cid)["items"]:
+        assert _LINEA_NP in it["alertas_costeo"], it["alertas_costeo"]
+
+
+def test_peaje_dentro_de_un_subapu_sobrevive_a_la_foto(tmp_path):
+    a = Almacen(precios_path=tmp_path / "p.db", apus_path=tmp_path / "a.db",
+                corridas_path=tmp_path / "c.db")
+    a.init_schema()
+    a.precios.insert_insumos([
+        Insumo("7462", "TRANSPORTE DE PETREOS", "M3-KM", "TRANSPORTES", 1000.0,
+               "COSTO INTERNO"),
+        Insumo("INT3", "PEAJE", "GLB", "", 8000.0, "COSTO INTERNO")])
+    a.apus.insert_apus([Apu("P", "RELLENO", "M3", D), Apu("S", "ACARREO", "M3", D)])
+    a.apus.insert_components([
+        ApuComponent("P", D, "S", "ACARREO", "M3", 1.0, 999.0, tipo="apu", ref_shift=D),
+        ApuComponent("S", D, "7462", "TRANSPORTE DE PETREOS", "M3-KM", 20.0, 1000.0),
+        ApuComponent("S", D, "INT3", "PEAJE", "GLB", 1.0, 8000.0)])
+    proyecto = a.carpetas.crear("Metro")
+    a.carpetas.set_parametros(ParametrosProyecto(
+        carpeta_id=proyecto, km_granulares=32, peaje_granulares_aplica=True,
+        peaje_granulares_valor=12400))
+    cid = svc.construir_corrida(a, "lic.xlsx", _item(), D, False, carpeta_id=proyecto)
+    svc.confirmar_item(a, cid, 0, "P", D)
+    linea = "peaje del proyecto no aplicado (en el sub-APU S)"
+    assert linea in svc.vista_corrida(a, cid)["items"][0]["alertas_costeo"]
+    out = svc.generar_cuadro(a, cid)
+    assert linea in svc.vista_corrida(a, cid)["items"][0]["alertas_costeo"]
+    assert linea in _texto_alertas(out)

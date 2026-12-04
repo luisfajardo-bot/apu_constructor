@@ -142,8 +142,8 @@ Los campos nuevos llevan códigos, nombres y textos de motivo, sin montos. Igual
 
 - Lista NP: sub-APU con un insumo sin tarifa → el ítem alerta
   `"…: sin precio en la lista (en el sub-APU X)"`, aunque el sub-APU sume > 0.
-- Principal: sub-APU con un insumo ambiguo → alerta con "cruce ambiguo".
-- Sub-sub-APU con un insumo en $0 → alerta nombrando el sub-sub-APU.
+- Principal: sub-sub-APU con un insumo huérfano (cae al histórico > 0) → alerta con
+  "sin insumo en catálogo".
 - Un sub-APU usado dos veces en el árbol → una sola línea por insumo.
 - Ciclo de sub-APUs → no se cuelga; alerta "ciclo de sub-APUs".
 - Peaje sin categoría dentro de un sub-APU → alerta con el sub-APU.

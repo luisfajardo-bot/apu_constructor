@@ -17,7 +17,7 @@ from apu_tool import config
 from apu_tool.datos.almacen import Almacen
 from apu_tool.dominio import consulta_chat
 from apu_tool.dominio.consulta_chat import ApuAdvisor, IANoDisponible
-from apu_tool.dominio.alertas import CALIDADES_CON_ALERTA
+from apu_tool.dominio.alertas import motivo_componente
 from apu_tool.dominio.pricing import PricingEngine
 from apu_tool.servicio.corridas import vista_corrida
 
@@ -123,11 +123,14 @@ class _Resolutor:
         costeados, total = self._pricing.cost_apu(codigo, turno.upper())
         if not costeados:
             return NO_DISPONIBLE
-        malos = sum(1 for c in costeados
-                    if c.costo <= 0 or c.calidad_cruce in CALIDADES_CON_ALERTA)
+        # Lo de adentro de los sub-APUs cuenta: un sub-APU que suma > 0 puede esconder
+        # un insumo sin precio (auditoría 2026-12-04, D-1).
+        adentro = self._pricing.componentes_en_subapus((codigo, turno.upper()), costeados)
+        todos = list(costeados) + [c for _sub, c in adentro]
+        malos = sum(1 for c in todos if motivo_componente(c))
         if total <= 0:
             return "sin costo: sus componentes no tienen precio"
-        nota = (f" (revisar: {malos} de {len(costeados)} componentes con alerta de "
+        nota = (f" (revisar: {malos} de {len(todos)} componentes con alerta de "
                 "costeo)") if malos else ""
         return pesos(total) + nota
 

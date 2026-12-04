@@ -107,3 +107,16 @@ def test_una_foto_vieja_sin_los_campos_abre_igual(alm_np):
     ens = svc._assembled_desde_snapshot(row, {"composicion": [], "costo_unitario": 10.0})
     assert ens.peaje_sin_categoria is False
     assert ens.costeo_en_subapus == () and ens.peaje_en_subapus == ()
+
+
+def test_chat_de_consulta_cuenta_lo_de_adentro_del_subapu(tmp_path):
+    from apu_tool.servicio.consulta import resolver
+    a = Almacen(precios_path=tmp_path / "p.db", apus_path=tmp_path / "a.db",
+                corridas_path=tmp_path / "c.db")
+    a.init_schema()
+    a.apus.insert_apus([Apu("A", "MURO", "M3", D), Apu("B", "CONCRETO", "M3", D)])
+    a.apus.insert_components([
+        ApuComponent("A", D, "B", "CONCRETO", "M3", 1.0, 999.0, tipo="apu", ref_shift=D),
+        # huérfano en Principal: cae al histórico (700 > 0) pero alerta
+        ApuComponent("B", D, "0000", "INSUMO INEXISTENTE", "UN", 1.0, 700.0)])
+    assert "revisar: 1 de 2 componentes" in resolver(a, "{{costo:apu:A|DIURNO}}")

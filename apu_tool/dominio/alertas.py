@@ -41,6 +41,17 @@ def motivo_componente(c: CostedComponent) -> str | None:
     return _MOTIVO_CRUCE.get(c.calidad_cruce)
 
 
+def costeo_en_subapus(pares) -> tuple[tuple[str, str, str], ...]:
+    """De `PricingEngine.componentes_en_subapus` a `(apu_sub, etiqueta, motivo)`,
+    solo lo que alerta, sin repetidos y en orden."""
+    filas = []
+    for apu_sub, c in pares:
+        motivo = motivo_componente(c)
+        if motivo:
+            filas.append((apu_sub, f"{c.insumo_codigo} {c.insumo_nombre}".strip(), motivo))
+    return tuple(dict.fromkeys(filas))
+
+
 def alertas_costeo(a: AssembledApu) -> list[str]:
     """Motivos de revisión de costo del ítem. Lista vacía = sin alerta.
 
@@ -67,6 +78,12 @@ def alertas_costeo(a: AssembledApu) -> list[str]:
     for apu_sub, cod in a.en_subapus:
         motivos.append(f"{cod}: distancia del proyecto no aplicada "
                        f"(en el sub-APU {apu_sub})")
+    # Insumos con problema de precio DENTRO de un sub-APU: el sub-APU suma > 0 y
+    # arriba se ve sano, así que sin esto el ítem salía subcosteado en silencio.
+    for apu_sub, etiqueta, motivo in a.costeo_en_subapus:
+        motivos.append(f"{etiqueta}: {motivo} (en el sub-APU {apu_sub})")
+    for apu_sub in a.peaje_en_subapus:
+        motivos.append(f"peaje del proyecto no aplicado (en el sub-APU {apu_sub})")
     # El peaje se costeó con el catálogo porque no se supo de qué categoría es. No
     # es un $0 ni un cruce malo: es el valor del proyecto que NO se aplicó, y sin
     # esto el ítem sale con el peaje viejo sin que nada lo diga.

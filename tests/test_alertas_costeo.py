@@ -144,3 +144,25 @@ def test_componente_nan_es_alerta_de_cero():
     nan = float("nan")
     assert motivo_componente(_comp(costo=nan)) == "en $0"
     assert alertas_costeo(_ensamble([_comp(costo=nan)], 10.0)) == ["7 Cemento: en $0"]
+
+
+from apu_tool.dominio.alertas import costeo_en_subapus
+
+
+def test_costeo_en_subapus_clasifica_y_deduplica():
+    malo = _comp(calidad="sin_precio_lista", costo=0.0, precio=0.0)
+    pares = (("4859", malo), ("4859", _comp()), ("4859", malo))
+    assert costeo_en_subapus(pares) == (("4859", "7 Cemento", "sin precio en la lista"),)
+
+
+def test_alerta_de_insumo_dentro_de_subapu():
+    a = _ensamble([_comp()], 10.0)
+    a.costeo_en_subapus = (("4859", "3017 TRANSPORTE", "sin precio en la lista"),)
+    assert alertas_costeo(a) == [
+        "3017 TRANSPORTE: sin precio en la lista (en el sub-APU 4859)"]
+
+
+def test_alerta_de_peaje_dentro_de_subapu():
+    a = _ensamble([_comp()], 10.0)
+    a.peaje_en_subapus = ("4859",)
+    assert alertas_costeo(a) == ["peaje del proyecto no aplicado (en el sub-APU 4859)"]

@@ -385,6 +385,11 @@ class AssembledApu:
     # la misma razón que `sin_distancia`: los consumidores de la alerta son varios y
     # solo uno tiene el motor a mano.
     peaje_sin_categoria: bool = False
+    # Lo que alerta DENTRO de los sub-APUs del ítem (auditoría 2026-12-04, D-1). Viaja
+    # ya clasificado (texto, sin montos) para que la foto congelada lo conserve tal
+    # cual se vio. Default vacío: fotos viejas, CLI/GUI y costo a mano no cambian.
+    costeo_en_subapus: tuple[tuple[str, str, str], ...] = ()   # (apu_sub, etiqueta, motivo)
+    peaje_en_subapus: tuple[str, ...] = ()                      # apu_sub con peaje sin categoría
 
     @property
     def costo_total(self) -> int:

@@ -9,7 +9,8 @@ NUNCA entra al payload de la IA (Invariante #1).
 from __future__ import annotations
 
 from apu_tool.nucleo.models import (
-    AssembledApu, MatchStatus, CALIDAD_SIN_PRECIO_CATALOGO, CALIDAD_SIN_PRECIO_LISTA,
+    AssembledApu, CostedComponent, MatchStatus, CALIDAD_SIN_PRECIO_CATALOGO,
+    CALIDAD_SIN_PRECIO_LISTA,
 )
 
 _MOTIVO_CRUCE = {
@@ -25,6 +26,32 @@ _MOTIVO_CRUCE = {
 CALIDADES_CON_ALERTA = frozenset(_MOTIVO_CRUCE) | {CALIDAD_SIN_PRECIO_LISTA}
 
 
+_SIN_PRECIO_LISTA = "sin precio en la lista"
+_EN_CERO = "en $0"
+
+
+def motivo_componente(c: CostedComponent) -> str | None:
+    """Por qué un componente costeado alerta, o None. Es la regla ÚNICA: la usan el
+    primer nivel del ítem y lo que vive dentro de sus sub-APUs, así no pueden
+    divergir. No incluye la distancia pendiente: esa depende del ítem."""
+    if c.calidad_cruce == CALIDAD_SIN_PRECIO_LISTA:
+        return _SIN_PRECIO_LISTA
+    if not (c.costo > 0 and c.precio_unitario > 0):    # regla dura: $0 siempre (y NaN)
+        return _EN_CERO
+    return _MOTIVO_CRUCE.get(c.calidad_cruce)
+
+
+def costeo_en_subapus(pares) -> tuple[tuple[str, str, str], ...]:
+    """De `PricingEngine.componentes_en_subapus` a `(apu_sub, etiqueta, motivo)`,
+    solo lo que alerta, sin repetidos y en orden."""
+    filas = []
+    for apu_sub, c in pares:
+        motivo = motivo_componente(c)
+        if motivo:
+            filas.append((apu_sub, f"{c.insumo_codigo} {c.insumo_nombre}".strip(), motivo))
+    return tuple(dict.fromkeys(filas))
+
+
 def alertas_costeo(a: AssembledApu) -> list[str]:
     """Motivos de revisión de costo del ítem. Lista vacía = sin alerta.
 
@@ -37,14 +64,13 @@ def alertas_costeo(a: AssembledApu) -> list[str]:
     pendientes = set(a.sin_distancia)
     for c in a.componentes:
         etiqueta = f"{c.insumo_codigo} {c.insumo_nombre}".strip()
-        if c.calidad_cruce == CALIDAD_SIN_PRECIO_LISTA:
-            motivos.append(f"{etiqueta}: sin precio en la lista")
-        elif c.costo <= 0 or c.precio_unitario <= 0:        # regla dura: $0 siempre
-            motivos.append(f"{etiqueta}: en $0")
+        motivo = motivo_componente(c)
+        if motivo in (_SIN_PRECIO_LISTA, _EN_CERO):
+            motivos.append(f"{etiqueta}: {motivo}")
         elif c.insumo_codigo in pendientes:
             motivos.append(f"{etiqueta}: distancia del proyecto no aplicada")
-        elif c.calidad_cruce in _MOTIVO_CRUCE:
-            motivos.append(f"{etiqueta}: {_MOTIVO_CRUCE[c.calidad_cruce]}")
+        elif motivo:
+            motivos.append(f"{etiqueta}: {motivo}")
     # Los pendientes de los sub-APUs no están entre los componentes del ítem (el
     # botadero es el caso típico), así que el bucle de arriba no los ve. Se reportan
     # con el APU donde viven: sin eso, el ítem se costearía con la distancia de la
@@ -52,6 +78,12 @@ def alertas_costeo(a: AssembledApu) -> list[str]:
     for apu_sub, cod in a.en_subapus:
         motivos.append(f"{cod}: distancia del proyecto no aplicada "
                        f"(en el sub-APU {apu_sub})")
+    # Insumos con problema de precio DENTRO de un sub-APU: el sub-APU suma > 0 y
+    # arriba se ve sano, así que sin esto el ítem salía subcosteado en silencio.
+    for apu_sub, etiqueta, motivo in a.costeo_en_subapus:
+        motivos.append(f"{etiqueta}: {motivo} (en el sub-APU {apu_sub})")
+    for apu_sub in a.peaje_en_subapus:
+        motivos.append(f"peaje del proyecto no aplicado (en el sub-APU {apu_sub})")
     # El peaje se costeó con el catálogo porque no se supo de qué categoría es. No
     # es un $0 ni un cruce malo: es el valor del proyecto que NO se aplicó, y sin
     # esto el ítem sale con el peaje viejo sin que nada lo diga.

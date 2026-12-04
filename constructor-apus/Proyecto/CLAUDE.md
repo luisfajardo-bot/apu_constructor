@@ -225,6 +225,15 @@ matching, modelo de IA, clasificación de precios.
   unanimidad es la traducción fiel del peaje único que había antes). `pricing.py` necesita
   saber de qué APU viene la fila, así que `cost_component` recibe la clave del APU
   **explícita** — `_visitando[-1]` la tiene por casualidad y apoyarse en eso es una trampa.
+- **Alertas dentro de sub-APUs (2026-12-04).** Un sub-APU que suma > 0 puede esconder
+  un insumo sin precio, ambiguo, huérfano, un sub-sub-APU vacío o un ciclo, y un peaje
+  sin categoría. El motor anota lo costeado de cada sub-APU (`_costeados`, misma vida
+  que `_apu_cost_cache`) y lo recorre desde los componentes que **se costearon en el
+  ítem**, no desde la biblioteca (una fila sin APU en la biblioteca se costea con su
+  composición guardada). Qué alerta lo decide UNA regla, `alertas.motivo_componente`,
+  para el primer nivel y para lo de adentro. Viaja en `AssembledApu.costeo_en_subapus`
+  y `peaje_en_subapus` y se guarda en la foto con `peaje_sin_categoria`, que antes se
+  perdía al congelar. Las fotos anteriores no se recalculan.
 - **Veredicto de la revisión.** El dictamen por fila se guarda en
   `corrida_item.revision_json` (los dos backends) y se **borra solo en cualquier confirm**
   de la fila, cambie el APU o no: `corridas.actualizar_eleccion` escribe `revision_json=NULL`,

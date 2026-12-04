@@ -1,6 +1,6 @@
 # Índice
 
-Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 67 planes, 74 specs. Las notas espejo no se editan aquí; la fuente de verdad sigue siendo `docs/` y la raíz del repo.
+Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 68 planes, 75 specs. Las notas espejo no se editan aquí; la fuente de verdad sigue siendo `docs/` y la raíz del repo.
 
 ## Arquitectura y referencia
 
@@ -34,6 +34,7 @@ Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 67 plane
 
 | Fecha | Título |
 | --- | --- |
+| 2026-12-04 | [[Specs/2026-12-04-alertas-subapu-y-foto-design|Alertas de costeo dentro de sub-APUs y en la foto congelada]] |
 | 2026-11-25 | [[Specs/2026-11-25-contractual-sin-aiu-design|El contractual es el SIN AIU (ruta IDU, de aquí en adelante)]] |
 | 2026-11-25 | [[Specs/2026-11-25-chat-consulta-design|Chat de consulta: preguntas de precios y totales sin que la IA vea dinero]] |
 | 2026-11-19 | [[Specs/2026-11-19-codigos-compartidos-design|Códigos compartidos en el alta de APUs — diseño]] |
@@ -113,6 +114,7 @@ Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 67 plane
 
 | Fecha | Título |
 | --- | --- |
+| 2026-12-04 | [[Planes/2026-12-04-alertas-subapu-y-foto|Alertas dentro de sub-APUs y en la foto congelada — Plan de implementación]] |
 | 2026-11-25 | [[Planes/2026-11-25-contractual-sin-aiu|El contractual es el SIN AIU (ruta IDU) — plan de implementación]] |
 | 2026-11-25 | [[Planes/2026-11-25-chat-consulta|Chat de consulta — plan de implementación]] |
 | 2026-11-19 | [[Planes/2026-11-19-codigos-compartidos|Códigos compartidos en el alta de APUs — Implementation Plan]] |

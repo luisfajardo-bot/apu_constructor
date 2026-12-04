@@ -39,6 +39,9 @@ class PricingEngine:
         # (el borde que cerró el ciclo cayó a histórico). Aceptable porque un ciclo
         # es un error de datos; la guarda de ciclos garantiza terminación igual.
         self._apu_cost_cache: dict[tuple, float] = {}
+        # Lo costeado de cada sub-APU, con la misma vida que `_apu_cost_cache`: es lo
+        # que permite alertar un insumo malo que vive ADENTRO de un sub-APU sano.
+        self._costeados: dict[tuple[str, str], list[CostedComponent]] = {}
         # Desviaciones del proyecto (distancias, peaje, ajustes). None = biblioteca
         # tal cual: el costeo es idéntico al de antes de esta feature.
         self._ctx = None if (contexto is None or contexto.vacio) else contexto
@@ -90,6 +93,51 @@ class PricingEngine:
         puede robarle la alerta a la línea de arriba, que quizá sí está bien."""
         return self._sin_distancia.get((apu_codigo, shift), ())
 
+    def _hijos(self, clave: tuple[str, str]) -> list[tuple[str, str]]:
+        """Sub-APUs directos de un APU según su composición efectiva cacheada."""
+        return [(c.insumo_codigo, c.ref_shift or c.shift)
+                for c in self._comp_cache.get(clave, ())
+                if (c.tipo or "insumo") == "apu" and c.insumo_codigo]
+
+    def _subapus(self, hijos, vistos: set):
+        """Recorre el árbol de sub-APUs desde `hijos`, cada uno UNA vez (corta ciclos
+        y no repite un sub-APU usado dos veces). Rinde en orden de descubrimiento, el
+        mismo que tenía `sin_distancia_en_subapus` antes de compartir este recorrido."""
+        pila: list[tuple[str, str]] = []
+
+        def nuevos(claves):
+            for sub in claves:
+                if sub not in vistos:
+                    vistos.add(sub)
+                    pila.append(sub)
+                    yield sub
+
+        yield from nuevos(hijos)
+        while pila:
+            yield from nuevos(self._hijos(pila.pop()))
+
+    @staticmethod
+    def _hijos_costeados(costeados) -> list[tuple[str, str]]:
+        """Sub-APUs de lo que SE COSTEÓ en el ítem (no de la biblioteca): así también
+        se recorre una fila costeada con su composición guardada."""
+        return [(c.insumo_codigo, c.ref_shift) for c in costeados
+                if c.tipo == "apu" and c.insumo_codigo]
+
+    def componentes_en_subapus(self, raiz: tuple[str, str], costeados
+                               ) -> tuple[tuple[str, CostedComponent], ...]:
+        """`(apu_del_sub, componente)` de todo lo costeado DENTRO de los sub-APUs del
+        ítem. Qué alerta lo decide `alertas.motivo_componente`, no el motor."""
+        return tuple((sub[0], c)
+                     for sub in self._subapus(self._hijos_costeados(costeados), {raiz})
+                     for c in self._costeados.get(sub, ()))
+
+    def peaje_en_subapus(self, raiz: tuple[str, str], costeados) -> tuple[str, ...]:
+        """Códigos de los sub-APUs del ítem cuyo peaje se costeó con el catálogo
+        porque no se supo su categoría (ver `peaje_sin_categoria`)."""
+        return tuple(sub[0]
+                     for sub in self._subapus(self._hijos_costeados(costeados), {raiz})
+                     if self.peaje_sin_categoria(*sub))
+
     def sin_distancia_en_subapus(self, apu_codigo: str,
                                  shift: str) -> tuple[tuple[str, str], ...]:
         """`(apu_del_sub, codigo)` de los acarreos sin clasificar que viven DENTRO del
@@ -98,20 +146,10 @@ class PricingEngine:
         La distancia al botadero vive dentro del sub-APU de escombros, así que su
         pendiente tiene que alertar en el ítem que lo usa — y diciendo en qué APU
         está, que es lo accionable. Recorre `_comp_cache`, que ya tiene el árbol."""
-        faltan: list[tuple[str, str]] = []
-        vistos: set[tuple[str, str]] = {(apu_codigo, shift)}
-        pendiente = [(apu_codigo, shift)]
-        while pendiente:
-            clave = pendiente.pop()
-            for comp in self._comp_cache.get(clave, ()):
-                if (comp.tipo or "insumo") != "apu" or not comp.insumo_codigo:
-                    continue
-                sub = (comp.insumo_codigo, comp.ref_shift or comp.shift)
-                if sub in vistos:                    # corta ciclos de sub-APUs
-                    continue
-                vistos.add(sub)
-                pendiente.append(sub)
-                faltan.extend((sub[0], cod) for cod in self._sin_distancia.get(sub, ()))
+        raiz = (apu_codigo, shift)
+        faltan = [(sub[0], cod)
+                  for sub in self._subapus(self._hijos(raiz), {raiz})
+                  for cod in self._sin_distancia.get(sub, ())]
         # dedup preservando el orden de aparición
         return tuple(dict.fromkeys(faltan))
 
@@ -319,10 +357,11 @@ class PricingEngine:
         clave = (codigo, shift)
         if clave in self._apu_cost_cache:                       # memoización por pasada
             return self._apu_cost_cache[clave]
-        comps = self.components(codigo, shift)
-        total = sum(self.cost_component(c, visitando, (codigo, shift)).costo
-                    for c in comps)
+        costeados = [self.cost_component(c, visitando, (codigo, shift))
+                     for c in self.components(codigo, shift)]
+        total = sum(c.costo for c in costeados)
         self._apu_cost_cache[clave] = total
+        self._costeados[clave] = costeados
         return total
 
     def cost_components(self, comps: list[ApuComponent], _visitando: tuple = (),

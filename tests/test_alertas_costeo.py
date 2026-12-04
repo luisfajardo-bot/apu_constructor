@@ -125,3 +125,44 @@ def test_costo_nan_tambien_alerta():
     fila que salía sin ninguna alerta, contra la regla "un $0 SIEMPRE es alerta"."""
     assert alertas_costeo(_ensamble([], float("nan"))) == [
         "APU en $0 (sin composición o sin costo)"]
+
+
+from apu_tool.dominio.alertas import motivo_componente
+
+
+def test_motivo_componente_regla_unica():
+    assert motivo_componente(_comp()) is None
+    assert motivo_componente(_comp(costo=0.0, precio=0.0)) == "en $0"
+    assert motivo_componente(_comp(calidad="ambiguo")) == "cruce ambiguo"
+    assert motivo_componente(_comp(calidad="sin_precio_lista", costo=0.0, precio=0.0)) \
+        == "sin precio en la lista"
+    assert motivo_componente(_comp(calidad="apu")) is None      # sub-APU sano
+
+
+def test_componente_nan_es_alerta_de_cero():
+    # NaN no es > 0: antes `c.costo <= 0` lo dejaba pasar sin alerta.
+    nan = float("nan")
+    assert motivo_componente(_comp(costo=nan)) == "en $0"
+    assert alertas_costeo(_ensamble([_comp(costo=nan)], 10.0)) == ["7 Cemento: en $0"]
+
+
+from apu_tool.dominio.alertas import costeo_en_subapus
+
+
+def test_costeo_en_subapus_clasifica_y_deduplica():
+    malo = _comp(calidad="sin_precio_lista", costo=0.0, precio=0.0)
+    pares = (("4859", malo), ("4859", _comp()), ("4859", malo))
+    assert costeo_en_subapus(pares) == (("4859", "7 Cemento", "sin precio en la lista"),)
+
+
+def test_alerta_de_insumo_dentro_de_subapu():
+    a = _ensamble([_comp()], 10.0)
+    a.costeo_en_subapus = (("4859", "3017 TRANSPORTE", "sin precio en la lista"),)
+    assert alertas_costeo(a) == [
+        "3017 TRANSPORTE: sin precio en la lista (en el sub-APU 4859)"]
+
+
+def test_alerta_de_peaje_dentro_de_subapu():
+    a = _ensamble([_comp()], 10.0)
+    a.peaje_en_subapus = ("4859",)
+    assert alertas_costeo(a) == ["peaje del proyecto no aplicado (en el sub-APU 4859)"]

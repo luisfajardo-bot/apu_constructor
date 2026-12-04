@@ -22,7 +22,7 @@ from apu_tool import config
 from apu_tool.datos.almacen import Almacen
 from apu_tool.datos.repositorio import ArmadoDuplicado, CorridaEliminada
 from apu_tool.dominio import entrada
-from apu_tool.dominio.alertas import alertas_costeo
+from apu_tool.dominio.alertas import alertas_costeo, costeo_en_subapus
 from apu_tool.dominio.assemble import Assembler, ApuAdvisor
 from apu_tool.dominio.matching import Matcher
 from apu_tool.dominio.presupuesto import LecturaPresupuesto
@@ -307,9 +307,13 @@ def _armar_fila(assembler: Assembler, item: LicitacionItem,
     # AssembledApu es mutable: el Assembler no conoce el proyecto (no queremos
     # meterle esa noción a assemble.py), así que los pendientes se completan acá
     # con el motor compartido de la corrida, ANTES de armar la fila/vista.
-    ens.sin_distancia = assembler.pricing.sin_distancia(ens.apu_codigo or "", ens.shift)
-    ens.en_subapus = assembler.pricing.sin_distancia_en_subapus(
-        ens.apu_codigo or "", ens.shift)
+    motor, clave = assembler.pricing, (ens.apu_codigo or "", ens.shift)
+    ens.sin_distancia = motor.sin_distancia(*clave)
+    ens.en_subapus = motor.sin_distancia_en_subapus(*clave)
+    ens.peaje_sin_categoria = motor.peaje_sin_categoria(*clave)    # antes faltaba
+    ens.costeo_en_subapus = costeo_en_subapus(
+        motor.componentes_en_subapus(clave, ens.componentes))
+    ens.peaje_en_subapus = motor.peaje_en_subapus(clave, ens.componentes)
     fila = CorridaItemRow(
         seq=seq, item=item, status=ens.status.value, apu_codigo=ens.apu_codigo,
         apu_nombre=ens.apu_nombre, unidad=ens.unidad, shift=ens.shift,
@@ -715,7 +719,10 @@ def _costear_row(alm: Almacen, row: CorridaItemRow,
         confianza=row.confianza, explicacion=row.explicacion, origen=row.origen,
         sin_distancia=pricing.sin_distancia(row.apu_codigo or "", row.shift),
         en_subapus=pricing.sin_distancia_en_subapus(row.apu_codigo or "", row.shift),
-        peaje_sin_categoria=pricing.peaje_sin_categoria(row.apu_codigo or "", row.shift))
+        peaje_sin_categoria=pricing.peaje_sin_categoria(row.apu_codigo or "", row.shift),
+        costeo_en_subapus=costeo_en_subapus(
+            pricing.componentes_en_subapus(clave_apu, costed)),
+        peaje_en_subapus=pricing.peaje_en_subapus(clave_apu, costed))
 
 
 def _assembled_desde_snapshot(row: CorridaItemRow, snap: dict) -> AssembledApu:
@@ -734,7 +741,11 @@ def _assembled_desde_snapshot(row: CorridaItemRow, snap: dict) -> AssembledApu:
         costo_unitario=snap["costo_unitario"], status=MatchStatus(row.status),
         confianza=row.confianza, explicacion=row.explicacion, origen=row.origen,
         sin_distancia=tuple(snap.get("sin_distancia", ())),
-        en_subapus=tuple(tuple(par) for par in snap.get("en_subapus", ())))
+        en_subapus=tuple(tuple(par) for par in snap.get("en_subapus", ())),
+        # Una foto de antes de 2026-12-04 no los trae: queda como se congeló.
+        peaje_sin_categoria=bool(snap.get("peaje_sin_categoria", False)),
+        costeo_en_subapus=tuple(tuple(f) for f in snap.get("costeo_en_subapus", ())),
+        peaje_en_subapus=tuple(snap.get("peaje_en_subapus", ())))
 
 
 def _vista_item(ens: AssembledApu, seq: int, status: str,
@@ -1000,6 +1011,11 @@ def congelar(alm: Almacen, corrida_id: int) -> Optional[dict]:
             # solo tenía composición+costo, y la re-lectura desde ahí no traía de
             # vuelta los pendientes calculados arriba.
             "sin_distancia": ens.sin_distancia, "en_subapus": ens.en_subapus,
+            # Mismo motivo: sin esto el peaje sin categoría y lo que falla dentro de
+            # un sub-APU alertaban en la corrida activa y desaparecían del cuadro.
+            "peaje_sin_categoria": ens.peaje_sin_categoria,
+            "costeo_en_subapus": ens.costeo_en_subapus,
+            "peaje_en_subapus": ens.peaje_en_subapus,
             **ctx_congelado}
         alm.corridas.set_snapshot(corrida_id, r.seq, payload)
     alm.corridas.set_modo(corrida_id, "congelada")

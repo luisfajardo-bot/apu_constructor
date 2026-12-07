@@ -68,6 +68,9 @@ def crear_carpeta(alm: Almacen, nombre: str, parent_id: Optional[int],
 def listar_arbol(alm: Almacen) -> list[dict]:
     """Árbol de 2 niveles con conteo de corridas por carpeta."""
     todas = alm.carpetas.listar()
+    # UNA consulta para todo el árbol. Antes iba un COUNT por carpeta: N+1 idas y vueltas
+    # a Supabase en cada apertura de la pantalla.
+    conteo = alm.carpetas.contar_corridas_por_carpeta()
     por_padre: dict[Optional[int], list[Carpeta]] = {}
     for c in todas:
         por_padre.setdefault(c.parent_id, []).append(c)
@@ -75,7 +78,7 @@ def listar_arbol(alm: Almacen) -> list[dict]:
     def nodo(c: Carpeta) -> dict:
         hijas = [nodo(h) for h in por_padre.get(c.id, [])]
         return {"id": c.id, "nombre": c.nombre, "parent_id": c.parent_id,
-                "n_corridas": alm.carpetas.contar_corridas(c.id), "hijas": hijas}
+                "n_corridas": conteo.get(c.id, 0), "hijas": hijas}
 
     return [nodo(c) for c in por_padre.get(None, [])]
 

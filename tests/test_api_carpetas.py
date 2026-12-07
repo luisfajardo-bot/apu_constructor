@@ -1,4 +1,5 @@
 from apu_tool.datos.almacen import Almacen
+from apu_tool.nucleo.models import CorridaMeta
 from apu_tool.servicio.app import create_app
 from tests.conftest import cliente
 
@@ -96,3 +97,26 @@ def test_sample_va_a_sin_clasificar(tmp_path):
     cid = r.json()["id"]
     sc = alm.corridas.get_corrida(cid).carpeta_id
     assert alm.carpetas.get(sc).nombre == "Sin clasificar"
+
+
+def test_arbol_cuenta_corridas_sin_una_consulta_por_carpeta(tmp_path, monkeypatch):
+    cli, alm = _cli(tmp_path)
+    obra = alm.carpetas.crear("Obra")
+    sub = alm.carpetas.crear("Sub", parent_id=obra)
+    alm.carpetas.crear("Vacía")
+    for archivo, carpeta in (("a.xlsx", sub), ("b.xlsx", sub), ("c.xlsx", obra)):
+        alm.corridas.crear_corrida(CorridaMeta(
+            id=None, creada_en="2026-12-07T10:00:00", archivo=archivo,
+            turno_def="DIURNO", use_ai=None, estado="en_revision",
+            nombre=archivo, carpeta_id=carpeta))
+    llamadas = []
+    original = alm.carpetas.contar_corridas
+    monkeypatch.setattr(alm.carpetas, "contar_corridas",
+                        lambda cid: llamadas.append(cid) or original(cid))
+
+    arbol = {n["nombre"]: n for n in cli.get("/api/carpetas").json()}
+
+    assert arbol["Obra"]["n_corridas"] == 1
+    assert arbol["Obra"]["hijas"][0]["n_corridas"] == 2
+    assert arbol["Vacía"]["n_corridas"] == 0
+    assert llamadas == []          # ninguna consulta por carpeta

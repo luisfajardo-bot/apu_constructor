@@ -74,6 +74,14 @@ const MOTIVO =
   + "problema con el archivo. Reintentá; si vuelve a pasar, avisá. "
   + "Último error: RuntimeError: connection reset by peer";
 
+/** `document.hidden` controlable: jsdom lo deja siempre en false. */
+let oculto = false;
+Object.defineProperty(document, "hidden", { configurable: true, get: () => oculto });
+const cambiarVisibilidad = (ocultar: boolean) => {
+  oculto = ocultar;
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
 const detenida = (ultimo_error: string | null = MOTIVO) => ({
   ...BASE,
   estado: "armado_detenido",
@@ -87,6 +95,7 @@ async function montar() {
 }
 
 beforeEach(() => {
+  oculto = false;
   rol = "editor";
   vi.useFakeTimers();
   vi.mocked(getCorrida).mockReset();
@@ -134,16 +143,16 @@ test("con el plan a medias no aparece el botón de umbral", async () => {
 
 // ─── Poll ────────────────────────────────────────────────────────────────────
 
-test("armándose, se relee sola cada 5 s", async () => {
+test("armándose, se relee sola cada 15 s", async () => {
   vi.mocked(getCorrida).mockResolvedValue(armando({ hechos: 1 }) as never);
   await montar();
   expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(1);
 
-  // A los 2 s todavía no: el armado dura horas, el poll no tiene por qué ser nervioso.
-  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  // A los 14 s todavía no: cada poll recostea la corrida entera en el servidor.
+  await act(async () => { await vi.advanceTimersByTimeAsync(14_000); });
   expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(1);
 
-  await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
   expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(2);
 });
 
@@ -162,12 +171,63 @@ test("al terminar de armarse, el poll se apaga", async () => {
     .mockResolvedValue({ ...BASE, estado: "en_revision", armado: null } as never);
   await montar();
 
-  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
   expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(2);
 
   // Ya no está 'armando': no se encadena otro ciclo.
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
   expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(2);
+});
+
+test("con la pestaña oculta no pide, y al volver pide una sola vez", async () => {
+  vi.mocked(getCorrida).mockResolvedValue(armando({ hechos: 1 }) as never);
+  await montar();
+
+  oculto = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    cambiarVisibilidad(false);
+    cambiarVisibilidad(false);        // un segundo evento no dispara otra petición
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(2);
+
+  // Una sola cadena: a los 15 s llega UNA petición más, no dos.
+  await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(3);
+});
+
+test("ocultar y volver antes de que toque no adelanta el poll", async () => {
+  vi.mocked(getCorrida).mockResolvedValue(armando({ hechos: 1 }) as never);
+  await montar();
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+    cambiarVisibilidad(true);
+    cambiarVisibilidad(false);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(1);
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+  expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(2);
+});
+
+test("al salir de la pantalla con la pestaña oculta, no queda escuchando", async () => {
+  vi.mocked(getCorrida).mockResolvedValue(armando({ hechos: 1 }) as never);
+  const { unmount } = render(<Corrida />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+
+  oculto = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  unmount();
+  await act(async () => {
+    cambiarVisibilidad(false);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(vi.mocked(getCorrida)).toHaveBeenCalledTimes(1);
 });
 
 // ─── Armado detenido ─────────────────────────────────────────────────────────

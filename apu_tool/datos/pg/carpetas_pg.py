@@ -72,6 +72,14 @@ class CarpetasPg:
             return conn.execute("SELECT COUNT(*) AS n FROM corridas.corrida WHERE carpeta_id=%s",
                                 (int(carpeta_id),)).fetchone()["n"]
 
+    def contar_corridas_por_carpeta(self) -> dict[int, int]:
+        """Ver el contrato en repositorio.py."""
+        with self.cx.connection() as conn:
+            rows = conn.execute(
+                "SELECT carpeta_id, COUNT(*) AS n FROM corridas.corrida "
+                "WHERE carpeta_id IS NOT NULL GROUP BY carpeta_id").fetchall()
+        return {r["carpeta_id"]: r["n"] for r in rows}
+
     # ---- parámetros de transporte del proyecto ----
     def get_parametros(self, carpeta_id: int) -> Optional[ParametrosProyecto]:
         with self.cx.connection() as conn:

@@ -33,6 +33,12 @@ def _json_o_none(crudo):
         return None
 
 
+# Ver `_COLS_ITEM` en datos/corridas_db.py: mismas columnas, sin `snapshot_json`.
+_COLS_ITEM = ("seq, item_json, status, apu_codigo, apu_nombre, unidad, shift, origen, "
+              "confianza, explicacion, componentes_json, candidatos_json, revision_json, "
+              "costo_manual")
+
+
 class CorridasPg:
     def __init__(self, cx: Conexion):
         self.cx = cx
@@ -236,6 +242,25 @@ class CorridasPg:
                 "SELECT seq, snapshot_json FROM corridas.corrida_item "
                 "WHERE corrida_id=%s AND snapshot_json IS NOT NULL", (int(corrida_id),)).fetchall()
         return {r["seq"]: json.loads(r["snapshot_json"]) for r in rows}
+
+    def get_snapshot(self, corrida_id: int, seq: int) -> Optional[dict]:
+        """Ver el contrato en repositorio.py."""
+        with self.cx.connection() as conn:
+            r = conn.execute(
+                "SELECT snapshot_json FROM corridas.corrida_item "
+                "WHERE corrida_id=%s AND seq=%s", (int(corrida_id), int(seq))).fetchone()
+        return json.loads(r["snapshot_json"]) if r and r["snapshot_json"] else None
+
+    def set_snapshots(self, corrida_id: int, fotos: dict[int, dict]) -> None:
+        """Ver el contrato en repositorio.py. Mismo patrón que `set_candidatos`."""
+        if not fotos:
+            return
+        filas = [(json.dumps(p, ensure_ascii=False), int(corrida_id), int(s))
+                 for s, p in fotos.items()]
+        with self.cx.connection() as c, c.cursor() as cur:
+            cur.executemany(
+                "UPDATE corridas.corrida_item SET snapshot_json=%s "
+                "WHERE corrida_id=%s AND seq=%s", filas)
 
     def set_revision(self, corrida_id: int, seq: int, payload: Optional[dict]) -> None:
         """Guarda (o borra, con payload=None) el veredicto de la IA de una fila."""
@@ -476,14 +501,16 @@ class CorridasPg:
     def get_items(self, corrida_id: int) -> list[CorridaItemRow]:
         with self.cx.connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM corridas.corrida_item WHERE corrida_id=%s ORDER BY seq",
+                f"SELECT {_COLS_ITEM} FROM corridas.corrida_item "
+                "WHERE corrida_id=%s ORDER BY seq",
                 (corrida_id,)).fetchall()
         return [self._row_to_item(r) for r in rows]
 
     def get_item(self, corrida_id: int, seq: int) -> Optional[CorridaItemRow]:
         with self.cx.connection() as conn:
             r = conn.execute(
-                "SELECT * FROM corridas.corrida_item WHERE corrida_id=%s AND seq=%s",
+                f"SELECT {_COLS_ITEM} FROM corridas.corrida_item "
+                "WHERE corrida_id=%s AND seq=%s",
                 (corrida_id, seq)).fetchone()
         return self._row_to_item(r) if r else None
 

@@ -824,7 +824,7 @@ def _totales(ensambles: list[AssembledApu], rows) -> dict:
 # Cuántas líneas tenía el plan de cada corrida, contadas UNA vez por proceso:
 # {repo de corridas: {(id, creada_en): total}}.
 #
-# `vista_corrida` se llama en cada poll de la pantalla (cada 5 s) y el plan de una
+# `vista_corrida` se llama en cada poll de la pantalla (cada 15 s) y el plan de una
 # licitación de 1900 ítems pesa ~400 KB: traerlo entero para contar sus elementos es el
 # mismo trabajo con la misma respuesta, porque el plan se escribe al crear la corrida y
 # NO vuelve a cambiar (agregar o borrar líneas está prohibido mientras el plan esté a
@@ -879,7 +879,11 @@ def vista_corrida(alm: Almacen, corrida_id: int) -> Optional[dict]:
     ctx = _contexto_al_congelar(snaps) or _contexto(alm, meta)
     pricing = PricingEngine(alm, lista_id=meta.lista_precios_id,
                             contexto=ctx)   # COMPARTIDO por la corrida
-    pricing.precargar((r.apu_codigo, r.shift) for r in rows if r.apu_codigo)  # lote
+    # Solo lo que se costea EN VIVO: las filas con foto salen de `_assembled_desde_snapshot`
+    # y no tocan el motor. Una corrida congelada precargaba toda su composición para nada
+    # (y era más lenta que una activa). `snaps` es {} en una activa: precarga todas.
+    pricing.precargar((r.apu_codigo, r.shift) for r in rows
+                      if r.apu_codigo and r.seq not in snaps)
     ensambles = _ensamblar_corrida(alm, meta, rows, pricing, snaps)
     items = [_vista_item(ens, r.seq, r.status, r.revision)
              for ens, r in zip(ensambles, rows)]
@@ -929,8 +933,9 @@ def detalle_item(alm: Almacen, corrida_id: int, seq: int) -> Optional[dict]:
     if row is None:
         return None
     if meta.modo == "congelada":
-        snaps = alm.corridas.get_snapshots(corrida_id)
-        ens = (_assembled_desde_snapshot(row, snaps[seq]) if seq in snaps
+        # La foto de ESTA fila, no las de toda la corrida (megas para mostrar una).
+        snap = alm.corridas.get_snapshot(corrida_id, seq)
+        ens = (_assembled_desde_snapshot(row, snap) if snap is not None
                else _costear_row(alm, row, None, meta.lista_precios_id, _contexto(alm, meta)))
     else:
         ens = _costear_row(alm, row, None, meta.lista_precios_id, _contexto(alm, meta))
@@ -998,9 +1003,10 @@ def congelar(alm: Almacen, corrida_id: int) -> Optional[dict]:
     # distancias de HOY (ver `_contexto_al_congelar`).
     ctx_congelado = {"parametros": asdict(ctx.params),
                      "ajustes": [asdict(a) for a in ctx.ajustes]}
+    fotos: dict[int, dict] = {}
     for r in _rows:
         ens = _costear_row(alm, r, pricing)
-        payload = {"composicion": [{
+        fotos[r.seq] = {"composicion": [{
             "insumo_codigo": c.insumo_codigo, "insumo_nombre": c.insumo_nombre,
             "unidad": c.unidad, "rendimiento": c.rendimiento,
             "precio_unitario": c.precio_unitario, "fuente_precio": c.fuente_precio,
@@ -1017,7 +1023,9 @@ def congelar(alm: Almacen, corrida_id: int) -> Optional[dict]:
             "costeo_en_subapus": ens.costeo_en_subapus,
             "peaje_en_subapus": ens.peaje_en_subapus,
             **ctx_congelado}
-        alm.corridas.set_snapshot(corrida_id, r.seq, payload)
+    # Todas las fotos en UNA transacción (antes: una escritura con conexión propia por
+    # fila, 1939 en una licitación real). Si falla, no queda ninguna y el modo no cambia.
+    alm.corridas.set_snapshots(corrida_id, fotos)
     alm.corridas.set_modo(corrida_id, "congelada")
     return vista_corrida(alm, corrida_id)
 
@@ -1609,10 +1617,15 @@ def listar_corridas(alm: Almacen) -> list[dict]:
                 "n_items": len(rows), "n_revision": n_rev,
                 "contractual": None, "costo": None, "margen": None, "margen_pct": None}
         try:                                           # fail-safe: si una corrida no
+            snaps = (alm.corridas.get_snapshots(meta.id)          # costea, su fila
+                     if meta.modo == "congelada" else {})         # queda con None
             pricing = PricingEngine(alm, lista_id=meta.lista_precios_id,
-                                    contexto=_contexto(alm, meta, ctx_cache))   # costea, su fila queda con None
-            pricing.precargar((r.apu_codigo, r.shift) for r in rows if r.apu_codigo)
-            tot = _totales(_ensamblar_corrida(alm, meta, rows, pricing), rows)
+                                    contexto=_contexto(alm, meta, ctx_cache))
+            # Solo lo que se costea en vivo (ver vista_corrida). Las fotos se leen UNA vez
+            # y se pasan: `_ensamblar_corrida` no las vuelve a pedir.
+            pricing.precargar((r.apu_codigo, r.shift) for r in rows
+                              if r.apu_codigo and r.seq not in snaps)
+            tot = _totales(_ensamblar_corrida(alm, meta, rows, pricing, snaps), rows)
             fila.update(contractual=tot["contractual"], costo=tot["costo"],
                         margen=tot["margen"], margen_pct=tot["margen_pct"])
         except Exception:

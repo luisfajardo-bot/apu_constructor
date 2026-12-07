@@ -41,3 +41,38 @@ def test_no_se_sale_de_dist(tmp_path, monkeypatch):
     cli = _cliente(tmp_path, monkeypatch)
     for ruta in ("/../secreto.txt", "/%2e%2e/secreto.txt", "/..%2fsecreto.txt"):
         assert "secreto" not in cli.get(ruta).text, ruta
+
+
+INMUTABLE = "public, max-age=31536000, immutable"
+
+
+def test_assets_con_hash_se_cachean_para_siempre(tmp_path, monkeypatch):
+    cli = _cliente(tmp_path, monkeypatch)
+    (tmp_path / "dist" / "assets" / "index-abc123.js").write_text("console.log(1)",
+                                                                   encoding="utf-8")
+    r = cli.get("/assets/index-abc123.js")
+    assert r.status_code == 200
+    assert r.headers["cache-control"] == INMUTABLE
+    r304 = cli.get("/assets/index-abc123.js", headers={"if-none-match": r.headers["etag"]})
+    assert r304.status_code == 304
+    assert r304.headers["cache-control"] == INMUTABLE
+
+
+def test_asset_inexistente_da_404_sin_cache(tmp_path, monkeypatch):
+    r = _cliente(tmp_path, monkeypatch).get("/assets/no-existe-zzz.js")
+    assert r.status_code == 404
+    assert "immutable" not in r.headers.get("cache-control", "")
+
+
+def test_index_no_se_cachea(tmp_path, monkeypatch):
+    cli = _cliente(tmp_path, monkeypatch)
+    for ruta in ("/", "/corridas/12", "/index.html"):
+        r = cli.get(ruta)
+        assert r.text == "<html>app</html>", ruta
+        assert r.headers["cache-control"] == "no-cache", ruta
+
+
+def test_otros_archivos_de_la_raiz_sin_cambios(tmp_path, monkeypatch):
+    r = _cliente(tmp_path, monkeypatch).get("/favicon-32.png")
+    assert r.status_code == 200
+    assert "cache-control" not in r.headers

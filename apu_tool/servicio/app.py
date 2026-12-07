@@ -26,6 +26,22 @@ logger = logging.getLogger("apu_tool")
 
 WEB_DIST = config.PROJECT_ROOT / "web" / "dist"
 
+_INMUTABLE = "public, max-age=31536000, immutable"
+_NO_CACHE = {"Cache-Control": "no-cache"}
+
+
+class _AssetsInmutables(StaticFiles):
+    """/assets: nombres con hash de Vite. Un deploy cambia el nombre, así que el
+    navegador (y el borde de Render) pueden guardarlos para siempre: sin esto, cada
+    visita volvía a pedir los ~840 KB a la instancia de 0,15 CPU. Va en 200 y 304; un
+    404 nunca se cachea (un asset que falta tras un deploy tiene que poder aparecer)."""
+
+    def file_response(self, *args, **kwargs):
+        resp = super().file_response(*args, **kwargs)
+        if resp.status_code in (200, 304):
+            resp.headers["Cache-Control"] = _INMUTABLE
+        return resp
+
 
 def _crear_almacen() -> Almacen:
     alm = Almacen()
@@ -104,7 +120,7 @@ def create_app(almacen: Optional[Almacen] = None) -> FastAPI:
         return JSONResponse(status_code=500, content={"detail": "Error interno."})
 
     if WEB_DIST.exists():
-        app.mount("/assets", StaticFiles(directory=WEB_DIST / "assets"), name="assets")
+        app.mount("/assets", _AssetsInmutables(directory=WEB_DIST / "assets"), name="assets")
 
         # IMPORTANTE: esta ruta DEBE ser la ULTIMA registrada. Al ser greedy
         # ({full_path:path}), cualquier ruta /api/* o de FastAPI (/docs,
@@ -118,10 +134,14 @@ def create_app(almacen: Optional[Almacen] = None) -> FastAPI:
             # apple-touch-icon.png…) se sirven tal cual: antes salía index.html y el
             # navegador mostraba el ícono por defecto. Todo lo demás es una ruta de la
             # app y recibe index.html. `is_relative_to` impide salirse de dist con "../".
+            # index.html va con no-cache: apunta a los hashes del deploy de turno, así
+            # que el navegador tiene que revalidarlo para no quedarse en una versión vieja.
             archivo = (raiz_dist / full_path).resolve()
             if full_path and archivo.is_file() and archivo.is_relative_to(raiz_dist):
+                if archivo.name == "index.html":
+                    return FileResponse(archivo, headers=_NO_CACHE)
                 return FileResponse(archivo)
-            return FileResponse(raiz_dist / "index.html")
+            return FileResponse(raiz_dist / "index.html", headers=_NO_CACHE)
     return app
 
 

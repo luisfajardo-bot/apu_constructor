@@ -824,3 +824,75 @@ def test_limpiar_costo_manual_vacio_no_escribe(repo):
     fila = repo.get_items(cid)[0]
     assert fila.costo_manual == 1500.0
     assert fila.status == "confirmed"
+
+
+# ---- rendimiento, fase 1 -------------------------------------------------------------
+
+@pytest.fixture(params=_BACKENDS)
+def repo_y_carpetas(request, tmp_path):
+    """(corridas, carpetas) sobre la MISMA base: el conteo por carpeta cruza los dos."""
+    if request.param == "sqlite":
+        from apu_tool.datos.carpetas_db import CarpetasDB
+        r, cx = _corridas_sqlite(tmp_path)
+        c = CarpetasDB(tmp_path / "corridas.db")
+    else:
+        from apu_tool.datos.pg.carpetas_pg import CarpetasPg
+        r, cx = _corridas_postgres(tmp_path)
+        c = CarpetasPg(cx)
+    yield r, c
+    if cx is not None:
+        cx.cerrar()
+
+
+def test_get_items_sin_foto_devuelve_lo_mismo(repo):
+    cid = _corrida_con(repo, _item(0, 1000.0), _item(1, 2000.0))
+    antes = repo.get_items(cid)
+    repo.set_snapshot(cid, 0, {"costo_unitario": 5.0, "composicion": []})
+    assert repo.get_items(cid) == antes
+    assert repo.get_item(cid, 0) == antes[0]
+
+
+def test_get_snapshot_de_una_fila(repo):
+    cid = _corrida_con(repo, _item(0, 1000.0), _item(1, 2000.0))
+    repo.set_snapshot(cid, 1, {"costo_unitario": 7.0})
+    assert repo.get_snapshot(cid, 1) == {"costo_unitario": 7.0}
+    assert repo.get_snapshot(cid, 0) is None      # fila sin foto
+    assert repo.get_snapshot(cid, 99) is None     # fila que no existe
+
+
+def test_set_snapshots_escribe_todas(repo):
+    cid = _corrida_con(repo, _item(0, 1000.0), _item(1, 2000.0), _item(2, 3000.0))
+    fotos = {0: {"costo_unitario": 1.0}, 2: {"costo_unitario": 3.0, "nombre": "ñandú"}}
+    repo.set_snapshots(cid, fotos)
+    assert repo.get_snapshots(cid) == fotos
+
+
+def test_set_snapshots_vacio_no_hace_nada(repo):
+    cid = _corrida_con(repo, _item(0, 1000.0))
+    repo.set_snapshots(cid, {})
+    assert repo.get_snapshots(cid) == {}
+
+
+def test_set_snapshots_igual_a_set_snapshot_fila_por_fila(repo):
+    a = _corrida_con(repo, _item(0, 1.0), _item(1, 2.0))
+    b = _corrida_con(repo, _item(0, 1.0), _item(1, 2.0))
+    fotos = {0: {"x": [1, 2], "y": None}, 1: {"x": "texto"}}
+    for s, p in fotos.items():
+        repo.set_snapshot(a, s, p)
+    repo.set_snapshots(b, fotos)
+    assert repo.get_snapshots(a) == repo.get_snapshots(b)
+
+
+def test_contar_corridas_por_carpeta(repo_y_carpetas):
+    repo, carpetas = repo_y_carpetas
+    obra = carpetas.crear("Obra")
+    vacia = carpetas.crear("Vacía")
+    otra = carpetas.crear("Otra")
+    for archivo, carpeta in (("a.xlsx", obra), ("b.xlsx", obra), ("c.xlsx", otra)):
+        repo.crear_corrida(CorridaMeta(
+            id=None, creada_en="2026-12-07T10:00:00", archivo=archivo, turno_def="DIURNO",
+            use_ai=None, estado="en_revision", nombre=archivo, carpeta_id=carpeta))
+    conteo = carpetas.contar_corridas_por_carpeta()
+    assert conteo == {obra: 2, otra: 1}
+    assert vacia not in conteo
+    assert all(conteo[c] == carpetas.contar_corridas(c) for c in conteo)

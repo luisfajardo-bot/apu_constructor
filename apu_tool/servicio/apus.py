@@ -26,6 +26,10 @@ def listar(alm: Almacen, q: Optional[str] = None, grupo: Optional[str] = None,
     # `lista_id` (None = Principal). Ve dinero como el cuadro, pero NUNCA lo pasa
     # a la IA (Invariante #1).
     eng = PricingEngine(alm, lista_id=lista_id)
+    # Composición y precios de TODA la página en lote (~3 consultas) en vez de dos por
+    # APU: contra Supabase eran ~800 idas y vueltas por página. Mismo mecanismo que
+    # vista_corrida, y fail-safe: si el lote falla, cost_apu cae al camino individual.
+    eng.precargar((a.codigo, a.shift) for a in items)
     # El ícono de notas de toda la página en UNA consulta (nunca una por fila).
     claves = [notas_svc.clave_apu(a.codigo, a.shift) for a in items]
     notas = notas_svc.resumen(alm, "apu", claves)

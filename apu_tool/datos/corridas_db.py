@@ -42,6 +42,15 @@ def _json_o_none(crudo):
         return None
 
 
+# Columnas de `corrida_item` que lee `_row_to_item`, y NO `SELECT *`: `snapshot_json` es
+# la foto congelada (megas en una corrida de 1939 filas) y `CorridaItemRow` no la usa. La
+# foto se lee aparte con `get_snapshots` / `get_snapshot`. Si `_row_to_item` empieza a
+# leer otra columna, va acá también (si no, `get_items` revienta con IndexError).
+_COLS_ITEM = ("seq, item_json, status, apu_codigo, apu_nombre, unidad, shift, origen, "
+              "confianza, explicacion, componentes_json, candidatos_json, revision_json, "
+              "costo_manual")
+
+
 class CorridasDB:
     """Backend SQLite de corridas. Implementa RepositorioCorridas."""
 
@@ -335,6 +344,25 @@ class CorridasDB:
                 "WHERE corrida_id=? AND snapshot_json IS NOT NULL", (int(corrida_id),)).fetchall()
         return {r["seq"]: json.loads(r["snapshot_json"]) for r in rows}
 
+    def get_snapshot(self, corrida_id: int, seq: int) -> Optional[dict]:
+        """Ver el contrato en repositorio.py."""
+        with self.connect() as conn:
+            r = conn.execute(
+                "SELECT snapshot_json FROM corrida_item WHERE corrida_id=? AND seq=?",
+                (int(corrida_id), int(seq))).fetchone()
+        return json.loads(r["snapshot_json"]) if r and r["snapshot_json"] else None
+
+    def set_snapshots(self, corrida_id: int, fotos: dict[int, dict]) -> None:
+        """Ver el contrato en repositorio.py."""
+        if not fotos:
+            return
+        filas = [(json.dumps(p, ensure_ascii=False), int(corrida_id), int(s))
+                 for s, p in fotos.items()]
+        with self.connect() as conn:          # commit al salir; si falla, no queda nada
+            conn.executemany(
+                "UPDATE corrida_item SET snapshot_json=? WHERE corrida_id=? AND seq=?",
+                filas)
+
     def set_revision(self, corrida_id: int, seq: int, payload: Optional[dict]) -> None:
         """Guarda (o borra, con payload=None) el veredicto de la IA de una fila."""
         with self.connect() as conn:
@@ -568,14 +596,14 @@ class CorridasDB:
     def get_items(self, corrida_id: int) -> list[CorridaItemRow]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM corrida_item WHERE corrida_id=? ORDER BY seq",
+                f"SELECT {_COLS_ITEM} FROM corrida_item WHERE corrida_id=? ORDER BY seq",
                 (corrida_id,)).fetchall()
         return [self._row_to_item(r) for r in rows]
 
     def get_item(self, corrida_id: int, seq: int) -> Optional[CorridaItemRow]:
         with self.connect() as conn:
             r = conn.execute(
-                "SELECT * FROM corrida_item WHERE corrida_id=? AND seq=?",
+                f"SELECT {_COLS_ITEM} FROM corrida_item WHERE corrida_id=? AND seq=?",
                 (corrida_id, seq)).fetchone()
         return self._row_to_item(r) if r else None
 

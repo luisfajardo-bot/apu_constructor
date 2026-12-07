@@ -97,6 +97,14 @@ class CarpetasDB:
             return conn.execute("SELECT COUNT(*) FROM corrida WHERE carpeta_id=?",
                                 (int(carpeta_id),)).fetchone()[0]
 
+    def contar_corridas_por_carpeta(self) -> dict[int, int]:
+        """Ver el contrato en repositorio.py."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT carpeta_id, COUNT(*) AS n FROM corrida "
+                "WHERE carpeta_id IS NOT NULL GROUP BY carpeta_id").fetchall()
+        return {r["carpeta_id"]: r["n"] for r in rows}
+
     # ---- parámetros de transporte del proyecto ----
     def get_parametros(self, carpeta_id: int) -> Optional[ParametrosProyecto]:
         with self.connect() as conn:

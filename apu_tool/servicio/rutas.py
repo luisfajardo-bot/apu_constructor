@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 from typing import Optional
@@ -75,6 +76,18 @@ class RenombrarCorridaIn(BaseModel):
 from apu_tool.servicio.supabase_admin import AdminSupabase, AdminSupabaseHTTP
 
 router = APIRouter()
+
+# Los 8 endpoints que leen un Excel subido son `def`: FastAPI los corre en su threadpool
+# y ya no congelan el event loop del único worker mientras openpyxl parsea. Este candado
+# conserva lo que antes daba el loop por accidente: que entre ellos no se solapen. Sin él,
+# dos importaciones podrían intercalar escrituras (SQLite "database is locked", upserts
+# cruzados en Postgres) y varios openpyxl a la vez llenarían los 512 MB de la instancia.
+# El resto de la app ya no espera. En `crear_corrida` cubre SOLO la lectura del archivo:
+# el encolado lo protege el índice único `ux_corrida_armando_archivo` (y lo prueba
+# test_api_corridas, con dos POST simultáneos que DEBEN llegar juntos a crear_corrida).
+# ponytail: candado global, serializa las importaciones de todos los usuarios; candados
+# por recurso (lista/biblioteca) si la contención llega a importar.
+_IMPORTACION = threading.Lock()
 
 logger = logging.getLogger("apu_tool")
 
@@ -291,9 +304,9 @@ def _encolada(cid: int, total: int) -> dict:
 
 
 @router.post("/corridas/previsualizar")
-async def previsualizar_corrida(entidad: str = Form(...),
-                                archivo: UploadFile = File(...),
-                                _: object = Depends(requiere_rol("consulta"))):
+def previsualizar_corrida(entidad: str = Form(...),
+                          archivo: UploadFile = File(...),
+                          _: object = Depends(requiere_rol("consulta"))):
     """Qué se detectó en el archivo. NO escribe nada: no hay borrador que limpiar.
 
     El navegador se queda con el archivo y lo reenvía al aprobar; el parser es
@@ -301,21 +314,22 @@ async def previsualizar_corrida(entidad: str = Form(...),
     `POST /corridas` responde 400, que es la respuesta correcta.
     """
     ent = _entidad_o_400(entidad)
-    return svc.previsualizar(ent, await archivo.read(),
-                             archivo.filename or "archivo.xlsx")
+    with _IMPORTACION:
+        return svc.previsualizar(ent, archivo.file.read(),
+                                 archivo.filename or "archivo.xlsx")
 
 
 @router.post("/corridas")
-async def crear_corrida(turno: str = Form(config.SHIFT_DIURNO),
-                        use_ai: Optional[bool] = Form(None),
-                        carpeta_id: int = Form(...),
-                        nombre: Optional[str] = Form(None),
-                        lista_id: Optional[int] = Form(None),
-                        entidad: str = Form("NO_IDENTIFICADA"),
-                        confirmada: bool = Form(False),
-                        archivo: UploadFile = File(...),
-                        alm: Almacen = Depends(get_almacen),
-                        actor: object = Depends(requiere_rol("consulta"))):
+def crear_corrida(turno: str = Form(config.SHIFT_DIURNO),
+                  use_ai: Optional[bool] = Form(None),
+                  carpeta_id: int = Form(...),
+                  nombre: Optional[str] = Form(None),
+                  lista_id: Optional[int] = Form(None),
+                  entidad: str = Form("NO_IDENTIFICADA"),
+                  confirmada: bool = Form(False),
+                  archivo: UploadFile = File(...),
+                  alm: Almacen = Depends(get_almacen),
+                  actor: object = Depends(requiere_rol("consulta"))):
     if alm.carpetas.get(carpeta_id) is None:
         raise HTTPException(status_code=400, detail="La carpeta indicada no existe.")
     _validar_lista(alm, lista_id)
@@ -331,7 +345,8 @@ async def crear_corrida(turno: str = Form(config.SHIFT_DIURNO),
     nombre_archivo = archivo.filename or "licitacion"
     # El servidor RELEE y revalida: `confirmada=true` es lo que dice el cliente, no una
     # prueba. Un archivo distinto al que se previsualizó rebota acá con 400.
-    lectura = _leer_o_400(ent, nombre_archivo, await archivo.read())
+    with _IMPORTACION:
+        lectura = _leer_o_400(ent, nombre_archivo, archivo.file.read())
     origen = (svc.origen_de(ent, lectura, nombre_archivo, getattr(actor, "email", ""))
               if entrada.requiere_confirmacion(ent) else None)
     return _encolar(alm, nombre_archivo, lectura.items, turno, use_ai,
@@ -704,31 +719,33 @@ def _meta_o_404(alm: Almacen, cid: int):
 
 
 @router.post("/corridas/{cid}/items/preview")
-async def preview_lineas(cid: int, archivo: UploadFile = File(...),
-                         alm: Almacen = Depends(get_almacen),
-                         _: object = Depends(requiere_rol("consulta"))):
+def preview_lineas(cid: int, archivo: UploadFile = File(...),
+                   alm: Almacen = Depends(get_almacen),
+                   _: object = Depends(requiere_rol("consulta"))):
     """Qué se agregaría con este Excel y qué ya está en la corrida. No escribe nada."""
     meta = _meta_o_404(alm, cid)
     # Importador genérico: estas son líneas sueltas para una corrida que ya existe, no
     # un presupuesto con estructura. Va por el mismo camino que el resto para que la
     # traducción de errores a 400 sea una sola.
-    items = _leer_o_400(EntidadOrigen.NO_IDENTIFICADA, archivo.filename or "lineas.xlsx",
-                        await archivo.read(), meta.turno_def).items
-    return svc.preview_agregar(alm, cid, items)
+    with _IMPORTACION:
+        items = _leer_o_400(EntidadOrigen.NO_IDENTIFICADA, archivo.filename or "lineas.xlsx",
+                            archivo.file.read(), meta.turno_def).items
+        return svc.preview_agregar(alm, cid, items)
 
 
 @router.post("/corridas/{cid}/items/importar")
-async def importar_lineas(cid: int, archivo: UploadFile = File(...),
-                          alm: Almacen = Depends(get_almacen),
-                          _: object = Depends(requiere_rol("consulta"))):
+def importar_lineas(cid: int, archivo: UploadFile = File(...),
+                    alm: Almacen = Depends(get_almacen),
+                    _: object = Depends(requiere_rol("consulta"))):
     """Agrega a la corrida las líneas del Excel (solo las que faltaron)."""
     meta = _meta_o_404(alm, cid)
     # Importador genérico: estas son líneas sueltas para una corrida que ya existe, no
     # un presupuesto con estructura. Va por el mismo camino que el resto para que la
     # traducción de errores a 400 sea una sola.
-    items = _leer_o_400(EntidadOrigen.NO_IDENTIFICADA, archivo.filename or "lineas.xlsx",
-                        await archivo.read(), meta.turno_def).items
-    return _agregar_o_error(alm, cid, items)
+    with _IMPORTACION:
+        items = _leer_o_400(EntidadOrigen.NO_IDENTIFICADA, archivo.filename or "lineas.xlsx",
+                            archivo.file.read(), meta.turno_def).items
+        return _agregar_o_error(alm, cid, items)
 
 
 @router.post("/corridas/{cid}/items")
@@ -982,42 +999,45 @@ def insumos_cambios(body: CambiosIn, alm: Almacen = Depends(get_almacen),
 
 
 @router.post("/insumos/importar/preview")
-async def insumos_importar_preview(archivo: UploadFile = File(...),
-                                   fuente_import: str = Form(...),
-                                   lista_id: Optional[int] = Form(None),
-                                   forzar_ids: list[int] = Form([]),
-                                   alm: Almacen = Depends(get_almacen),
-                                   _: object = Depends(requiere_rol("editor"))):
+def insumos_importar_preview(archivo: UploadFile = File(...),
+                             fuente_import: str = Form(...),
+                             lista_id: Optional[int] = Form(None),
+                             forzar_ids: list[int] = Form([]),
+                             alm: Almacen = Depends(get_almacen),
+                             _: object = Depends(requiere_rol("editor"))):
     _validar_lista(alm, lista_id)
-    contenido = await archivo.read()
-    try:
-        return autoria.preview_importar_insumos(alm, contenido,
-                                                archivo.filename or "insumos.xlsx",
-                                                fuente_import, lista_id, set(forzar_ids))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except (zipfile.BadZipFile, InvalidFileException):
-        raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
+    with _IMPORTACION:
+        contenido = archivo.file.read()
+        try:
+            return autoria.preview_importar_insumos(alm, contenido,
+                                                    archivo.filename or "insumos.xlsx",
+                                                    fuente_import, lista_id, set(forzar_ids))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (zipfile.BadZipFile, InvalidFileException):
+            raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
 
 
 @router.post("/insumos/importar")
-async def insumos_importar(archivo: UploadFile = File(...),
-                           fuente_import: str = Form(...),
-                           lista_id: Optional[int] = Form(None),
-                           forzar_ids: list[int] = Form([]),
-                           alm: Almacen = Depends(get_almacen),
-                           actor=Depends(requiere_rol("editor"))):
+def insumos_importar(archivo: UploadFile = File(...),
+                     fuente_import: str = Form(...),
+                     lista_id: Optional[int] = Form(None),
+                     forzar_ids: list[int] = Form([]),
+                     alm: Almacen = Depends(get_almacen),
+                     actor=Depends(requiere_rol("editor"))):
     _validar_lista(alm, lista_id)
-    contenido = await archivo.read()
-    try:
-        return autoria.aplicar_importar_insumos(alm, contenido, archivo.filename or "insumos.xlsx",
-                                                fuente_import, actor=actor,
-                                                lista_id=lista_id,
-                                                forzar_ids=set(forzar_ids))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except (zipfile.BadZipFile, InvalidFileException):
-        raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
+    with _IMPORTACION:
+        contenido = archivo.file.read()
+        try:
+            return autoria.aplicar_importar_insumos(alm, contenido,
+                                                    archivo.filename or "insumos.xlsx",
+                                                    fuente_import, actor=actor,
+                                                    lista_id=lista_id,
+                                                    forzar_ids=set(forzar_ids))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (zipfile.BadZipFile, InvalidFileException):
+            raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
 
 
 @router.get("/insumos/importar/plantilla")
@@ -1084,29 +1104,31 @@ def crear_apu(body: ApuNuevoIn, alm: Almacen = Depends(get_almacen),
 
 
 @router.post("/apus/importar/preview")
-async def apus_importar_preview(archivo: UploadFile = File(...),
-                                alm: Almacen = Depends(get_almacen),
-                                _: object = Depends(requiere_rol("editor"))):
-    contenido = await archivo.read()
-    try:
-        return autoria.preview_importar_apus(alm, contenido)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except (zipfile.BadZipFile, InvalidFileException):
-        raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
+def apus_importar_preview(archivo: UploadFile = File(...),
+                          alm: Almacen = Depends(get_almacen),
+                          _: object = Depends(requiere_rol("editor"))):
+    with _IMPORTACION:
+        contenido = archivo.file.read()
+        try:
+            return autoria.preview_importar_apus(alm, contenido)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (zipfile.BadZipFile, InvalidFileException):
+            raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
 
 
 @router.post("/apus/importar")
-async def apus_importar(archivo: UploadFile = File(...),
-                        alm: Almacen = Depends(get_almacen),
-                        actor=Depends(requiere_rol("editor"))):
-    contenido = await archivo.read()
-    try:
-        return autoria.aplicar_importar_apus(alm, contenido, actor=actor)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except (zipfile.BadZipFile, InvalidFileException):
-        raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
+def apus_importar(archivo: UploadFile = File(...),
+                  alm: Almacen = Depends(get_almacen),
+                  actor=Depends(requiere_rol("editor"))):
+    with _IMPORTACION:
+        contenido = archivo.file.read()
+        try:
+            return autoria.aplicar_importar_apus(alm, contenido, actor=actor)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (zipfile.BadZipFile, InvalidFileException):
+            raise HTTPException(status_code=400, detail="El archivo no es un Excel válido o está corrupto.")
 
 
 @router.get("/apus/importar/plantilla")

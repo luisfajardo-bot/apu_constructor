@@ -124,6 +124,10 @@ parseo y que tocan la base (`alm.carpetas.get`, `_validar_lista`, `_meta_o_404`,
   Postgres) y varios parseos de openpyxl a la vez en 512 MB. Para no introducir eso, los 8
   cuerpos corren bajo **un solo `threading.Lock` de módulo** (`_IMPORTACION`). Entre ellos
   se siguen serializando como hoy, pero el resto de la app ya no espera.
+  En `crear_corrida` el candado cubre **solo la lectura del archivo**: el encolado ya lo
+  protege el índice único `ux_corrida_armando_archivo`, y `test_api_corridas.py` lanza
+  dos `POST /api/corridas` simultáneos que tienen que llegar juntos a `crear_corrida`
+  (si el candado envolviera el encolado, esa prueba se trabaría en su barrera).
 
 ### 7. Las vistas de corrida salen como `JSONResponse` directo
 

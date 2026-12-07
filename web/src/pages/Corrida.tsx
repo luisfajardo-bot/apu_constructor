@@ -24,10 +24,10 @@ import type {
 
 const REVISABLE = new Set(["review", "new", "REVIEW", "NEW"]);
 
-/** Cada cuánto se relee una corrida que se está armando. 5 s y no 2: el armado dura
- *  de una a tres horas, así que el poll vive miles de ciclos y cada uno recostea la
- *  corrida entera del lado del servidor. */
-const POLL_ARMANDO_MS = 5000;
+/** Cada cuánto se relee una corrida que se está armando. 15 s: el armado dura de una a
+ *  tres horas, cada poll recostea en el servidor todas las filas armadas hasta ahí, y
+ *  el servidor es de 0,15 CPU. Con la pestaña oculta no se pide (ver el efecto). */
+const POLL_ARMANDO_MS = 15_000;
 
 /** Parte el motivo de un armado detenido en lo que le habla a una persona y la cola
  *  técnica que el backend le pega detrás ("Último error: RuntimeError: ..."). Lo
@@ -147,8 +147,31 @@ export default function Corrida() {
 
   useEffect(() => {
     let cancelado = false;
+    // UN solo disparo pendiente a la vez: o el timer, o el listener de visibilidad
+    // esperando que la pestaña vuelva. Nunca los dos, así no arrancan dos cadenas.
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let alVolver: (() => void) | undefined;
     setError(null);
+    const dejarDeEsperar = () => {
+      if (alVolver) document.removeEventListener("visibilitychange", alVolver);
+      alVolver = undefined;
+    };
+    const programar = () => {
+      timer = setTimeout(() => {
+        timer = undefined;
+        if (!document.hidden) {
+          cargar();
+          return;
+        }
+        // Pestaña oculta: nadie está mirando el progreso. Se pide apenas vuelva.
+        alVolver = () => {
+          if (document.hidden) return;
+          dejarDeEsperar();
+          cargar();
+        };
+        document.addEventListener("visibilitychange", alVolver);
+      }, POLL_ARMANDO_MS);
+    };
     const cargar = () => {
       getCorrida(corridaId)
         .then((c) => {
@@ -158,9 +181,9 @@ export default function Corrida() {
           // El armado corre en el servidor: la pantalla lo mira por el poll hasta que
           // deje de estar 'armando'. `armado_detenido` NO se pollea a propósito: ese
           // estado no cambia solo — solo lo mueve el botón "Reintentar armado", que ya
-          // relanza este efecto. Pollearlo sería un request cada 5 s, para siempre,
+          // relanza este efecto. Pollearlo sería un request cada 15 s, para siempre,
           // sobre una pestaña olvidada, esperando algo que nadie va a hacer.
-          if (c.estado === "armando") timer = setTimeout(cargar, POLL_ARMANDO_MS);
+          if (c.estado === "armando") programar();
         })
         .catch((err: unknown) => {
           if (cancelado) return;
@@ -172,6 +195,7 @@ export default function Corrida() {
     return () => {
       cancelado = true;
       if (timer) clearTimeout(timer);
+      dejarDeEsperar();
     };
   }, [corridaId, recarga]);
 

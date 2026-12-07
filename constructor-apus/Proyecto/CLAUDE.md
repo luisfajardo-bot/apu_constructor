@@ -561,9 +561,12 @@ precios y el orquestador. Corre `pytest` antes de dar algo por terminado.
   del cuadro, no en una puerta trabada. Si lo haces global, el punto de paso es
   `pipeline.py`.
 - **Issue conocido, sin arreglar:** `congelar` y las escrituras de costo a mano pueden
-  cruzarse. `congelar` lee las filas una vez y escribe los snapshots de TODAS antes de
-  marcar `modo='congelada'`; si una escritura entra a mitad de ese bucle, la foto queda
-  mixta (unas filas en $0, las siguientes al contractual) y `generar_cuadro` la emite.
+  cruzarse. `congelar` lee las filas una vez, costea todas y escribe las fotos en UNA
+  transacción (`set_snapshots`, 2026-12-07) antes de marcar `modo='congelada'`; si una
+  escritura de costo a mano entra entre esa lectura y esa escritura, la foto no la ve (la
+  fila queda congelada en $0 aunque la base ya tenga su costo) y `generar_cuadro` la emite.
+  La ventana se achicó (antes eran 1939 escrituras sueltas y la foto podía quedar mixta o
+  a medias), pero no se cerró.
   `_exigir_editable` no lo puede ver: el modo todavía es `activa`. Es preexistente
   —`confirmar_items` tiene la misma carrera— pero el umbral es la primera escritura
   masiva de un solo clic, así que la ventana pasó de rara a plausible. Si lo arreglás,

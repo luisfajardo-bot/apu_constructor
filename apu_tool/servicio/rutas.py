@@ -12,7 +12,7 @@ from typing import Optional
 import httpx
 from fastapi import (APIRouter, Depends, File, Form, HTTPException, Query, Request,
                       UploadFile)
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from openpyxl.utils.exceptions import InvalidFileException
 
 from apu_tool import config
@@ -375,7 +375,7 @@ def get_corrida(cid: int, alm: Almacen = Depends(get_almacen),
     v = svc.vista_corrida(alm, cid)
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/revision/stream")
@@ -539,7 +539,7 @@ def confirmar(cid: int, seq: int, body: ConfirmarIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Ítem no encontrado.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/items/confirmar-lote")
@@ -561,7 +561,7 @@ def confirmar_lote(cid: int, body: ConfirmarLoteIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/rebuscar")
@@ -598,7 +598,7 @@ def rebuscar_aplicar(cid: int, body: RebuscarAplicarIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/igualar-costo")
@@ -619,7 +619,7 @@ def igualar_costo(cid: int, body: IgualarCostoIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/igualar-umbral")
@@ -637,7 +637,7 @@ def igualar_umbral(cid: int, body: IgualarUmbralIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/quitar-costo-manual")
@@ -654,7 +654,7 @@ def quitar_costo_manual(cid: int, body: QuitarCostoManualIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 def _turno_valido(raw: Optional[str], default: str) -> str:
@@ -682,7 +682,18 @@ def _agregar_o_error(alm: Almacen, cid: int, items) -> dict:
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
+
+
+def _json(v) -> JSONResponse:
+    """Devuelve la vista de una corrida sin pasar por `jsonable_encoder`.
+
+    Esas rutas no tienen `response_model`, y la vista ya es JSON nativo (dicts, listas,
+    str, números, None; `origen` y `revision` salen de `json.loads`). Recorrerla con
+    `jsonable_encoder` en una corrida de 1939 filas costaba ~180 ms en un portátil, ~1 s
+    en Render. NO cambia el manejo de None: cada ruta conserva su chequeo, y donde hoy
+    sale `200 null`, sigue saliendo. Lo fija tests/test_api_vista_json.py."""
+    return JSONResponse(content=v)
 
 
 def _meta_o_404(alm: Almacen, cid: int):
@@ -755,7 +766,7 @@ def borrar_lineas(cid: int, body: BorrarLineasIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/congelar")
@@ -777,7 +788,7 @@ def congelar(cid: int, alm: Almacen = Depends(get_almacen),
                             detail={"mensaje": str(e), "seqs": e.seqs})
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/activar")
@@ -786,7 +797,7 @@ def activar(cid: int, alm: Almacen = Depends(get_almacen),
     v = svc.activar(alm, cid)
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.post("/corridas/{cid}/reanudar")
@@ -813,7 +824,7 @@ def reanudar(cid: int, alm: Almacen = Depends(get_almacen),
                     "interrumpió."))
     alm.corridas.reencolar_armado(cid)
     armador.hay_trabajo.set()      # que el worker la tome YA, no en el próximo poll
-    return svc.vista_corrida(alm, cid)
+    return _json(svc.vista_corrida(alm, cid))
 
 
 @router.post("/corridas/{cid}/renombrar")
@@ -826,7 +837,7 @@ def renombrar(cid: int, body: RenombrarCorridaIn,
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:
         raise HTTPException(status_code=404, detail="Corrida no encontrada.")
-    return v
+    return _json(v)
 
 
 @router.get("/corridas/{cid}/cuadro")
@@ -1239,7 +1250,7 @@ def mover_corrida(cid: int, body: MoverCorridaIn, alm: Almacen = Depends(get_alm
                                f"«{e.archivo}» (corrida {e.corrida_id}). Esperá a que "
                                f"termine antes de mover esta.",
                     "corrida_id": e.corrida_id})
-    return svc.vista_corrida(alm, cid)
+    return _json(svc.vista_corrida(alm, cid))
 
 
 # ---- transporte por proyecto ----

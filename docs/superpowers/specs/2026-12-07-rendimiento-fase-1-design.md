@@ -66,9 +66,10 @@ En los dos backends, `SELECT *` pasa a una lista explícita de columnas: todas l
 objeto que se devuelve es idéntico. Es el mismo patrón que `_COLS_META` ya aplica a
 `plan_json`.
 
-Una prueba fija que `_row_to_item` no lee ninguna columna que falte en la lista: si alguien
-agrega un campo a `CorridaItemRow` y lo lee en `_row_to_item`, la prueba falla hasta que
-también lo agregue a la lista.
+No hace falta una prueba dedicada: si `_row_to_item` lee una columna que falta en la lista,
+cualquier `get_items` revienta (`IndexError`/`KeyError`). Basta una prueba de contrato por
+backend que haga `get_items` y `get_item` sobre una fila con foto y compare contra el objeto
+esperado.
 
 ### 4. No precargar lo que sale de la foto
 
@@ -76,7 +77,11 @@ también lo agregue a la lista.
   todas si la corrida está activa, y si está congelada, solo las que no tienen foto (las
   que `_ensamblar_corrida` costea en vivo como caída).
 - **`listar_corridas`:** lo mismo. Para una corrida congelada se leen las fotos **una vez**
-  y se pasan a `_ensamblar_corrida` con su parámetro `snaps`, que ya existe.
+  y se pasan a `_ensamblar_corrida` con su parámetro `snaps`, que ya existe. **El contexto
+  de `listar_corridas` no se toca:** hoy usa `_contexto(alm, meta, ctx_cache)` (el vivo),
+  mientras `vista_corrida` usa `_contexto_al_congelar(snaps) or _contexto(...)`. Copiar el
+  patrón de `vista_corrida` cambiaría los totales de una corrida congelada con filas sin
+  foto. La divergencia es preexistente y queda anotada para la Fase 2.
 - **`detalle_item`:** método nuevo `get_snapshot(corrida_id, seq) -> Optional[dict]` en los
   dos backends y en el `Protocol`. Reemplaza el `get_snapshots(corrida_id)` completo.
 
@@ -101,31 +106,60 @@ mismo `payload` de hoy, sin cambiar nada) y las escribe con una sola llamada ant
 
 Los 8 endpoints `async def` de `servicio/rutas.py` (`previsualizar_corrida`,
 `crear_corrida`, `preview_lineas`, `importar_lineas`, `insumos_importar_preview`,
-`insumos_importar`, `apus_importar_preview`, `apus_importar`) siguen siendo `async`, porque
-`await archivo.read()` lo necesita. El trabajo síncrono que viene después (parseo con
-openpyxl, validación, base de datos) se mueve a
-`await run_in_threadpool(funcion, ...)` (`starlette.concurrency`).
+`insumos_importar`, `apus_importar_preview`, `apus_importar`) pasan a `def` normal y leen
+el archivo con `archivo.file.read()` en vez de `await archivo.read()`. Starlette ya guarda
+y rebobina el archivo subido antes de llamar al endpoint (`formparsers.py`, `seek(0)`), así
+que la lectura síncrona da los mismos bytes. FastAPI corre un endpoint `def` entero en su
+threadpool, y con eso salen del event loop también las validaciones que hoy van antes del
+parseo y que tocan la base (`alm.carpetas.get`, `_validar_lista`, `_meta_o_404`, y
+`_asegurar_biblioteca`, que puede disparar un seed).
 
-- Mismos argumentos, mismas excepciones y mismos códigos HTTP: `run_in_threadpool` propaga
-  la excepción tal cual, y los `HTTPException` que lanzan los helpers salen igual.
-- Las validaciones cortas que hoy van antes de leer el archivo (carpeta existe, lista
-  válida, confirmación IDU) pueden quedarse en el event loop; lo que se mueve al hilo es el
-  parseo y lo que viene después.
+- Mismos argumentos, mismas excepciones y mismos códigos HTTP. El cuerpo de cada endpoint
+  no cambia, salvo la línea de lectura.
+- **Se conserva la exclusión mutua de hoy.** Hoy estos 8 endpoints nunca se solapan entre
+  sí, porque todos bloquean el event loop. Fuera del loop, dos importaciones podrían
+  intercalarse: escrituras concurrentes (SQLite "database is locked", upserts cruzados en
+  Postgres) y varios parseos de openpyxl a la vez en 512 MB. Para no introducir eso, los 8
+  cuerpos corren bajo **un solo `threading.Lock` de módulo** (`_IMPORTACION`). Entre ellos
+  se siguen serializando como hoy, pero el resto de la app ya no espera.
 
 ### 7. Las vistas de corrida salen como `JSONResponse` directo
 
-Las rutas que devuelven `svc.vista_corrida(...)` (`rutas.py` líneas 375, 816 y 1242, más
-las que devuelven la vista desde `congelar`, `activar`, confirmar, renombrar y demás) no
-tienen `response_model`. Se envuelven en `JSONResponse(content=v)`, que se salta
-`jsonable_encoder`.
+Ninguna de las rutas que devuelven la vista de una corrida tiene `response_model`. Se
+envuelven en `JSONResponse(content=v)`, que se salta `jsonable_encoder`. Son las rutas
+cuyo valor de retorno sale de estas líneas de `rutas.py` (línea del 2026-12-07):
 
-- **Riesgo:** si la vista llevara un tipo que `json.dumps` no sabe serializar (dataclass,
-  `set`, `datetime`), hoy `jsonable_encoder` lo convierte y `JSONResponse` reventaría.
-  **Protección:** una prueba serializa con `json.dumps(..., allow_nan=False)` la vista de
-  una corrida activa, una congelada, una IDU con capítulos y origen, y una a medio armar.
-- **NaN:** sin cambios. Starlette ya rechaza NaN (`allow_nan=False`) en el camino de hoy.
-- Un helper (`_vista_json(v)`) concentra el envoltorio y devuelve 404 cuando la vista es
-  `None`, igual que hoy.
+| Línea | Servicio | Nota |
+|---|---|---|
+| 375 | `vista_corrida` | |
+| 534 | `confirmar_item` | |
+| 555 | `confirmar_items` | |
+| 592 | `aplicar_rebusqueda` | lleva claves extra (`rebusqueda`) |
+| 614 | `igualar_costo_al_contractual` | lleva claves extra (`igualadas`) |
+| 632 | `igualar_por_umbral` | lleva claves extra |
+| 649 | `quitar_costo_manual` | lleva claves extra (`quitadas`) |
+| 677 | `agregar_items` | |
+| 748 | `borrar_items` | |
+| 765 | `congelar` | |
+| 786 | `activar` | |
+| 816 | `vista_corrida` (tras reencolar) | hoy puede devolver `200 null` |
+| 824 | `renombrar_corrida` | |
+| 1242 | `vista_corrida` | hoy puede devolver `200 null` |
+
+La 575 (`rebuscar`) **no** entra: devuelve una propuesta, no la vista.
+
+- **Un helper `_json(v)`** hace solo `JSONResponse(content=v)`. **No** cambia el manejo de
+  `None`: cada ruta conserva su chequeo (404 donde hoy hay 404, y `200 null` en 816 y 1242,
+  que hoy solo pasa por una carrera).
+- **Riesgo:** si la vista llevara un tipo que no es nativo de JSON (dataclass, `set`,
+  `datetime`, `Path`, `Decimal`), hoy `jsonable_encoder` lo convierte y `JSONResponse`
+  reventaría. Verificado por lectura: `origen` y `revision` salen de `json.loads`, y
+  `alertas_costeo` devuelve `list[str]`. **Protección:** para la vista de una corrida
+  activa, una congelada, una IDU con capítulos y origen, y una a medio armar, una prueba
+  afirma `jsonable_encoder(v) == v` (la conversión de hoy no cambia nada) y que
+  `json.dumps(v, allow_nan=False)` no falla.
+- **NaN:** sin cambios. Hoy también termina en el 400 del manejador de `ValueError`
+  (`app.py`).
 
 ### 8. Caché de los archivos de la app
 
@@ -133,7 +167,9 @@ En `servicio/app.py`:
 
 - `/assets/*` (nombres con hash de Vite):
   `Cache-Control: public, max-age=31536000, immutable`. Se hace con una subclase de
-  `StaticFiles` que agrega el encabezado a las respuestas exitosas.
+  `StaticFiles` que agrega el encabezado a las respuestas 200 y 304, **nunca** a una 404.
+  Un `/assets/*` que no existe sigue respondiendo 404 (el mount gana sobre la ruta SPA), y
+  así debe ser después de un despliegue.
 - `index.html` (la ruta SPA de respaldo): `Cache-Control: no-cache`, para que después de
   un despliegue el navegador revalide y tome los hashes nuevos.
 - Los demás archivos de la raíz de `dist` (favicon y similares) quedan sin cambios.
@@ -148,8 +184,15 @@ En `web/src/pages/Corrida.tsx`:
 - `POLL_ARMANDO_MS` pasa de 5 000 a 15 000.
 - Si `document.hidden` es verdadero cuando toca pedir, no se pide: se espera al evento
   `visibilitychange` y se pide apenas la pestaña vuelve a estar visible.
+- **Un solo disparo pendiente a la vez:** o hay un timer, o hay un listener de
+  `visibilitychange` esperando, nunca los dos. Así no pueden arrancar dos cadenas de poll.
+  El patrón a copiar es el de la presencia en `Layout.tsx`.
 - El listener se limpia en el `return` del efecto, junto con el timer.
 - Lo demás no cambia: `armado_detenido` sigue sin poll, y la carga inicial es inmediata.
+- **Excepción a la regla de la fase:** este cambio sí se nota. El progreso y el «terminó»
+  pueden llegar hasta 10 s más tarde que hoy. Se acepta a cambio de dos tercios menos de
+  recosteos durante el armado. Los comentarios que dicen «cada 5 s» (`corridas.py`, en
+  `_TOTAL_PLAN`, y `Corrida.tsx`) se actualizan.
 
 ## Fuera de alcance (fases siguientes)
 
@@ -158,6 +201,12 @@ En `web/src/pages/Corrida.tsx`:
   activa sigue los precios vivos, así que un caché de totales necesita invalidación
   explícita.
 - **Endpoint liviano de progreso del armado** (Fase 2).
+- **`get_items` sin `candidatos_json`** para los llamadores que no lo usan (Fase 2). Solo
+  `detalle_item` lo lee, y `listar_corridas` lo arrastra para cada corrida. Necesita un
+  método de lectura liviano aparte.
+- **Contexto de `listar_corridas` en corridas congeladas** (Fase 2): usa el vivo, y
+  `vista_corrida` el congelado (ver punto 4). Unificarlo puede cambiar totales, así que
+  necesita su propia decisión.
 - **Autocommit en lecturas** para pasar de 3 idas y vueltas a 1 (Fase 2). Toca cómo abren
   conexión los repos, y no puede afectar a `transaccion()`.
 - **Tabla de corrida memoizada, virtualizada, y code splitting** (Fase 2).
@@ -179,13 +228,18 @@ En `web/src/pages/Corrida.tsx`:
   por fila. Un fallo a mitad de la escritura no deja fotos ni cambia el modo.
 - **Vista congelada:** totales, ítems y alertas idénticos con la precarga limitada,
   incluida una corrida congelada con filas sin foto (caída a costeo en vivo).
-- **`JSONResponse`:** las vistas de los casos del punto 7 se serializan sin error, y el
-  cuerpo de la respuesta es igual al de hoy.
-- **Encabezados de caché:** `/assets/x.js` sale `immutable`, `index.html` sale `no-cache`.
+- **`JSONResponse`:** para los casos del punto 7, `jsonable_encoder(v) == v` y
+  `json.dumps(v, allow_nan=False)` no falla. Las pruebas existentes de las 14 rutas pasan
+  sin cambios, y las rutas 816 y 1242 conservan su `200 null`.
+- **Encabezados de caché:** `/assets/x.js` sale `immutable` en el 200 y en el 304, un
+  asset inexistente da 404 sin `Cache-Control`, e `index.html` sale `no-cache`.
 - **Importaciones:** las pruebas existentes de los 8 endpoints pasan sin cambios
-  (errores 400/413/422 incluidos).
-- **Frontend:** prueba de vitest del poll (no pide con la pestaña oculta, pide al volver,
-  15 s de intervalo) y `npm run build` (`tsc -b`), no `tsc --noEmit`.
+  (errores 400/413/422 incluidos). Una prueba nueva verifica que dos importaciones
+  simultáneas no se solapan (el candado) y que, mientras una corre, otro endpoint
+  responde.
+- **Frontend:** prueba de vitest del poll: no pide con la pestaña oculta, pide una sola
+  vez al volver, nunca hay dos cadenas, y el intervalo es de 15 s. Más `npm run build`
+  (`tsc -b`), no `tsc --noEmit`.
 - **Suite completa** de pytest y vitest en verde.
 
 ## Medición
@@ -198,7 +252,9 @@ pantalla:
 - tiempo de CPU.
 
 Las pantallas son lista de APUs, carpetas, lista de corridas, abrir una corrida activa,
-abrir una congelada, detalle de fila y congelar. Se corre en `master` y en la rama, y la
+abrir una congelada, detalle de fila y congelar. Todas pasan por `TestClient` contra la app
+(con la autenticación sustituida, como en las pruebas), no por llamadas directas al
+servicio: si no, el punto 7 no se mediría. Se corre en `master` y en la rama, y la
 tabla de antes y después va en el mensaje del merge. No escribe en `data/` y no usa
 `DATABASE_URL`.
 

@@ -11,7 +11,8 @@ import psycopg
 from apu_tool import config
 from apu_tool.datos.pg.conexion import Conexion, ejecutar_script
 from apu_tool.datos.repositorio import ArmadoDuplicado, CorridaEliminada
-from apu_tool.nucleo.models import CorridaItemRow, CorridaMeta, LicitacionItem
+from apu_tool.nucleo.models import (CorridaItemRow, CorridaMeta,
+                                    licitacion_item_desde_dict)
 
 logger = logging.getLogger(__name__)
 
@@ -442,7 +443,7 @@ class CorridasPg:
     # ---- lectura ----
     def _row_to_item(self, r) -> CorridaItemRow:
         return CorridaItemRow(
-            seq=r["seq"], item=LicitacionItem(**json.loads(r["item_json"])),
+            seq=r["seq"], item=licitacion_item_desde_dict(json.loads(r["item_json"])),
             status=r["status"], apu_codigo=r["apu_codigo"],
             apu_nombre=r["apu_nombre"] or "", unidad=r["unidad"] or "",
             shift=r["shift"] or "", origen=r["origen"] or "historico",

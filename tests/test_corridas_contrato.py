@@ -4,8 +4,10 @@ SQLite corre siempre; Postgres solo con TEST_DATABASE_URL. Existe porque
 `test_repositorios_contrato.py` cubre precios y apus pero NO corridas, y esa
 brecha ya dejó pasar un bug de CorridasPg.
 """
+import json
 import os
 from contextlib import contextmanager
+from dataclasses import asdict
 
 import pytest
 
@@ -896,3 +898,14 @@ def test_contar_corridas_por_carpeta(repo_y_carpetas):
     assert conteo == {obra: 2, otra: 1}
     assert vacia not in conteo
     assert all(conteo[c] == carpetas.contar_corridas(c) for c in conteo)
+
+
+def test_item_json_con_una_clave_desconocida_se_lee(repo):
+    """Lo escribió una versión más nueva (o se hizo rollback): se lee igual."""
+    cid = _corrida_con(repo, _item(0, 1000.0))
+    pg = getattr(repo, "cx", None) is not None
+    tabla, ph = ("corridas.corrida_item", "%s") if pg else ("corrida_item", "?")
+    crudo = json.dumps({**asdict(_item(0, 1000.0).item), "campo_del_futuro": "x"})
+    with _abrir_conn(repo) as c:
+        c.execute(f"UPDATE {tabla} SET item_json={ph} WHERE corrida_id={ph}", (crudo, cid))
+    assert repo.get_items(cid)[0].item.precio_contractual == 1000.0

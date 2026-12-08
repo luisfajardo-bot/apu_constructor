@@ -11,7 +11,7 @@ las clases *DePriced*, que por construcción no tienen campos monetarios.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Optional
 
@@ -266,7 +266,7 @@ class LicitacionItem:
     codigo_sugerido: str = ""     # código IDU dado por el presupuesto (armado directo)
     # --- capítulo del presupuesto (ruta IDU) ---------------------------------
     # Todos con default: es lo que hace que una corrida encolada ANTES de este deploy
-    # se rehidrate sin explotar (`plan_de` hace LicitacionItem(**d) sobre plan_json).
+    # se rehidrate sin explotar (`licitacion_item_desde_dict`, abajo).
     # `categoria` se conserva y se DERIVA de estos dos en el lector, para que
     # report_categorizado.agrupar_por_capitulo y sus tests sigan funcionando igual.
     capitulo_codigo: str = ""          # "2" — la referencia estable, no el nombre
@@ -278,6 +278,20 @@ class LicitacionItem:
     # `precio_contractual`; en una corrida vieja (idu-f1/1) `precio_contractual` es el
     # CON AIU y este es el básico. 0 en una corrida plana.
     precio_contractual_sin_aiu: float = 0.0
+
+
+def licitacion_item_desde_dict(d: dict) -> LicitacionItem:
+    """Rehidrata un `LicitacionItem` de `item_json` o `plan_json`, ignorando las claves
+    que esta versión no conoce.
+
+    La escritura es `asdict(item)`: una versión NUEVA escribe sus campos nuevos en todo
+    `item_json` que toque, y una instancia VIEJA (el solape de un deploy, o un rollback)
+    que hiciera `LicitacionItem(**d)` explotaría con `TypeError`. Ya pasó con los campos
+    de capítulo. Un campo con default que FALTA toma su default; uno sin default que
+    falta sigue levantando, que es lo correcto para el caso peligroso.
+    """
+    conocidos = {f.name for f in fields(LicitacionItem)}
+    return LicitacionItem(**{k: v for k, v in d.items() if k in conocidos})
 
 
 # ---------------------------------------------------------------------------

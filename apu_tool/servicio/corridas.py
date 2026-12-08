@@ -34,6 +34,7 @@ from apu_tool.dominio.revision import IANoDisponible, Revisor, revisar
 from apu_tool.nucleo.models import (
     AjusteProyecto, ApuComponent, AssembledApu, CostedComponent, CorridaItemRow,
     CorridaMeta, EntidadOrigen, LicitacionItem, MatchStatus, ParametrosProyecto,
+    licitacion_item_desde_dict,
 )
 from apu_tool.nucleo.redondeo import mul_redondeado
 from apu_tool.nucleo.texto import normalizar
@@ -400,23 +401,18 @@ def plan_de(alm: Almacen, corrida_id: int) -> list[LicitacionItem]:
 
     Ojo con el esquema: un campo NUEVO de `LicitacionItem` con default se resuelve
     callado, así que una corrida encolada antes del deploy reanuda con el default en
-    vez de lo que decía el Excel. Un campo renombrado o borrado, en cambio, levanta
-    `TypeError` — ruidoso, que es lo correcto para el caso peligroso. Si algún día hay
-    que cambiar la forma de `LicitacionItem`, hay que mirar las corridas en cola.
+    vez de lo que decía el Excel. Un campo sin default que falta levanta `TypeError`
+    — ruidoso, que es lo correcto para el caso peligroso.
 
-    Y el caso que NO es simétrico, medido al agregar los campos de la ruta IDU: un plan
-    escrito por la versión NUEVA y leído por la VIEJA también levanta `TypeError`, por
-    las claves que su constructor no conoce. Pasa solo en la ventana de un deploy —
-    mientras la instancia vieja drena puede reclamar una corrida que creó la nueva— y
-    se recupera solo: el worker cuenta el fallo, la corrida cae en `armado_detenido`
-    con el motivo, y el botón de reintentar la arma bien contra la instancia nueva. No
-    corrompe nada. Se documenta acá para que nadie pierda media hora entendiendo un
-    `TypeError` que se arregla con un clic.
+    Y las claves que esta versión NO conoce (un plan escrito por una versión más nueva,
+    en la ventana de un deploy o después de un rollback) se ignoran en
+    `licitacion_item_desde_dict`: antes levantaban `TypeError` y el plan caía en
+    `armado_detenido` hasta que alguien reintentara.
     """
     crudo = alm.corridas.get_plan(corrida_id)
     if not crudo:
         return []
-    return [LicitacionItem(**d) for d in json.loads(crudo)]
+    return [licitacion_item_desde_dict(d) for d in json.loads(crudo)]
 
 
 def armar_pendientes(alm: Almacen, corrida_id: int, items: list[LicitacionItem],

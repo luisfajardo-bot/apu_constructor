@@ -57,6 +57,11 @@ _FORBIDDEN_KEYS = {
     # («cotización a $45.000»). assert_no_money mira claves, no valores: prohibir la
     # clave es la única forma de que un payload con notas FALLE en vez de filtrarse.
     "nota", "notas", "ultima_nota",
+    # APUs de referencia del INVÍAS (`referencia_apu` y el lector): costo directo,
+    # tarifas, jornales y la composición entera. `valor`, `precio` y
+    # `precio_unitario` ya estaban arriba.
+    "costo_directo", "tarifa", "tarifa_hora", "jornal", "jornal_total",
+    "componentes_ref", "componentes_ref_json", "aiu_json",
 }
 
 

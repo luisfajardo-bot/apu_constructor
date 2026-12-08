@@ -194,3 +194,23 @@ def test_umbral_contractual_es_dinero_para_la_frontera():
     pero es un monto con nombre propio, y la regla de la casa es que entre."""
     with pytest.raises(PrivacyViolation):
         assert_no_money({"umbral_contractual": 500_000_000.0})
+
+# ------------------------------------------------ INVÍAS: APUs de referencia
+@pytest.mark.parametrize("clave", [
+    "costo_directo", "tarifa", "tarifa_hora", "precio", "jornal", "jornal_total",
+    "componentes_ref", "componentes_ref_json", "aiu_json",
+])
+def test_los_campos_de_un_apu_de_referencia_disparan_la_violacion(clave):
+    with pytest.raises(PrivacyViolation):
+        assert_no_money({"apu_referencia": {clave: 1}})
+
+
+def test_el_subcapitulo_y_el_aiu_incluido_no_viajan_a_la_ia():
+    item = LicitacionItem(
+        item="3", descripcion="SUBBASE GRANULAR", unidad="M3", cantidad=19.0,
+        precio_contractual=163335.0, shift="DIURNO", subcapitulo_codigo="2.1",
+        subcapitulo_nombre="BASES, SUBBASES Y AFIRMADOS", aiu_incluido_pct=0.1)
+    d = privacy.licitacion_item_to_dict(item)
+    assert "subcapitulo_codigo" not in d
+    assert "subcapitulo_nombre" not in d
+    assert "aiu_incluido_pct" not in d

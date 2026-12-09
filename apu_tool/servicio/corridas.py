@@ -29,7 +29,7 @@ from apu_tool.dominio.presupuesto import LecturaPresupuesto
 from apu_tool.dominio.pricing import PricingEngine
 from apu_tool.dominio.report import filas_con_aiu_incluido, write_report
 from apu_tool.dominio import transporte
-from apu_tool.dominio.report_categorizado import resumen_por_capitulo
+from apu_tool.dominio.report_categorizado import SIN_SUBCAPITULO, resumen_por_capitulo
 from apu_tool.dominio.revision import IANoDisponible, Revisor, revisar
 from apu_tool.nucleo.models import (
     AjusteProyecto, ApuComponent, AssembledApu, CostedComponent, CorridaItemRow,
@@ -158,6 +158,10 @@ def previsualizar(entidad: EntidadOrigen, contenido: bytes,
         "capitulos": capitulos,
         "actividades": len(lectura.items),
         "filas_ignoradas": lectura.filas_ignoradas,
+        # Solo el conteo: las referencias llevan dinero y no viajan en la previa.
+        "referencias": len(lectura.referencias),
+        # El rótulo del total lo decide el servidor (la web no lo arma).
+        "rotulo_contractual": _rotulo_previa(lectura),
         # Una sola base: desde idu-f1/2 el contractual YA es el sin AIU.
         "totales": {"contractual": sum(c["contractual"] for c in capitulos)},
         "conciliacion": lectura.conciliacion,
@@ -188,7 +192,8 @@ def _capitulos_de_lectura(lectura: LecturaPresupuesto) -> list[dict]:
         return []
     por_codigo: dict[str, dict] = {}
     for cap in lectura.capitulos:
-        por_codigo[cap.codigo] = {**cap.to_dict(), "actividades": 0, "contractual": 0}
+        por_codigo[cap.codigo] = {**cap.to_dict(), "actividades": 0, "contractual": 0,
+                                  "subcapitulos": {}, "con_aiu_pct": 0.0}
     for it in lectura.items:
         fila = por_codigo.get(it.capitulo_codigo)
         if fila is None:
@@ -196,10 +201,31 @@ def _capitulos_de_lectura(lectura: LecturaPresupuesto) -> list[dict]:
                 "codigo": it.capitulo_codigo,
                 "nombre": it.capitulo_nombre or "(sin capítulo)",
                 "orden": len(por_codigo) + 1, "fila_origen": 0,
-                "actividades": 0, "contractual": 0})
+                "actividades": 0, "contractual": 0,
+                "subcapitulos": {}, "con_aiu_pct": 0.0})
+        monto = mul_redondeado(it.precio_contractual, it.cantidad)
         fila["actividades"] += 1
-        fila["contractual"] += mul_redondeado(it.precio_contractual, it.cantidad)
-    return list(por_codigo.values())
+        fila["contractual"] += monto
+        fila["con_aiu_pct"] = max(fila["con_aiu_pct"], it.aiu_incluido_pct)
+        sub = fila["subcapitulos"].setdefault(it.subcapitulo_codigo, {
+            "codigo": it.subcapitulo_codigo,
+            "nombre": ((it.subcapitulo_nombre or SIN_SUBCAPITULO)
+                       if it.subcapitulo_codigo else SIN_SUBCAPITULO),
+            "actividades": 0, "contractual": 0})
+        sub["actividades"] += 1
+        sub["contractual"] += monto
+    # `any(dict)` mira las claves: un capítulo cuyo único grupo es "" no tiene subtítulos.
+    return [{**f, "subcapitulos": (list(f["subcapitulos"].values())
+                                   if any(f["subcapitulos"]) else [])}
+            for f in por_codigo.values()]
+
+
+def _rotulo_previa(lectura: LecturaPresupuesto) -> str:
+    """«Contractual (sin AIU)», con la nota del AIU mezclado si alguna actividad ya trae
+    AIU (el Rutinario del INVÍAS). Misma condición que `report.filas_con_aiu_incluido`,
+    sobre `LicitacionItem` porque acá no hay `AssembledApu`."""
+    n = sum(1 for it in lectura.items if it.aiu_incluido_pct > 0)
+    return "Contractual (sin AIU)" + (f" — incluye {n} fila(s) con AIU" if n else "")
 
 
 def origen_de(entidad: EntidadOrigen, lectura: LecturaPresupuesto,
@@ -776,6 +802,11 @@ def _vista_item(ens: AssembledApu, seq: int, status: str,
         # Vacíos en una corrida plana; el frontend esconde la columna cuando lo están.
         "capitulo_codigo": ens.item.capitulo_codigo,
         "capitulo_nombre": ens.item.capitulo_nombre,
+        # INVÍAS: subcapítulo (vacío en IDU/plana) y el AIU que YA trae el contractual
+        # de la fila (0 salvo el Rutinario). La web solo los pinta.
+        "subcapitulo_codigo": ens.item.subcapitulo_codigo,
+        "subcapitulo_nombre": ens.item.subcapitulo_nombre,
+        "aiu_incluido_pct": ens.item.aiu_incluido_pct,
         "item_pago_original": ens.item.item_pago_original,
         "precio_contractual_sin_aiu": ens.item.precio_contractual_sin_aiu,
         "contractual_total_sin_aiu": ens.contractual_total_sin_aiu,

@@ -113,6 +113,7 @@ flowchart TD
 | `notas.py` | Notas humanas de insumos y APUs: dueño, permisos y auditoría. |
 | `plantillas.py` | Generación de plantillas .xlsx para los importadores (APUs, insumos, precios). |
 | `presencia.py` | Quién está usando la app ahora mismo. |
+| `referencias.py` | Biblioteca de APUs de referencia: guardar la fuente de una licitación al crear la |
 | `rutas.py` | Endpoints de la API. Delgados: validan y delegan en apu_tool.servicio.corridas. |
 | `seguridad_headers.py` | Middleware de cabeceras de seguridad (HSTS, nosniff, X-Frame-Options, Referrer-Policy, CSP). |
 | `subapus.py` | Migración: marca como sub-APU los componentes cuyo código es un APU existente. |

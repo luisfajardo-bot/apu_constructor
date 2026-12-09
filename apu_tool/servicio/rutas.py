@@ -39,6 +39,7 @@ from apu_tool.servicio import listas as listas_svc
 from apu_tool.servicio import notas as notas_svc
 from apu_tool.servicio import plantillas as plantillas_svc
 from apu_tool.servicio import presencia as presencia_svc
+from apu_tool.servicio import referencias as referencias_svc
 from apu_tool.servicio import transporte as transporte_svc
 from apu_tool.servicio import usuarios as usuarios_svc
 from apu_tool.servicio.auth import requiere_rol
@@ -349,6 +350,13 @@ def crear_corrida(turno: str = Form(config.SHIFT_DIURNO),
         lectura = _leer_o_400(ent, nombre_archivo, archivo.file.read())
     origen = (svc.origen_de(ent, lectura, nombre_archivo, getattr(actor, "email", ""))
               if entrada.requiere_confirmacion(ent) else None)
+    if origen is not None and lectura.referencias:
+        # La biblioteca de referencias se alimenta acá y SOLO acá: después de releer y
+        # revalidar, antes de encolar (nunca en la previsualización). Es idempotente
+        # (misma huella, misma fuente): el doble clic o un armado que falla después no
+        # duplican nada. El id va en el origen sin FK, como la lista.
+        origen["referencia_fuente_id"] = referencias_svc.guardar_de_lectura(
+            alm, lectura, ent, getattr(actor, "email", ""))
     return _encolar(alm, nombre_archivo, lectura.items, turno, use_ai,
                     carpeta_id=carpeta_id, nombre=nombre, lista_precios_id=lista_id,
                     origen=origen)
@@ -539,6 +547,19 @@ def get_item(cid: int, seq: int, alm: Almacen = Depends(get_almacen),
     if d is None:
         raise HTTPException(status_code=404, detail="Ítem no encontrado.")
     return d
+
+
+@router.get("/corridas/{cid}/items/{seq}/referencia")
+def get_referencia_item(cid: int, seq: int, alm: Almacen = Depends(get_almacen),
+                        _: object = Depends(requiere_rol("consulta"))):
+    """El APU de referencia de la licitación para esta fila (INVÍAS). Lleva dinero: es
+    para la pantalla, nunca para la IA. 404 si la corrida no guardó fuente (IDU, plana)
+    o la fila no tiene ítem de pago con hoja de APU (el Rutinario)."""
+    ref = referencias_svc.referencia_de_item(alm, cid, seq)
+    if ref is None:
+        raise HTTPException(status_code=404,
+                            detail="Esta fila no tiene APU de referencia.")
+    return ref
 
 
 @router.post("/corridas/{cid}/items/{seq}/confirmar")

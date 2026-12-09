@@ -135,3 +135,17 @@ def test_la_vista_de_una_corrida_sin_aiu_dice_contractual(tmp_path):
     alm = _almacen(tmp_path)
     v = svc.vista_corrida(alm, _corrida_idu(tmp_path, alm))
     assert (v["aiu_incluido"], v["rotulo_contractual"]) == (0, "Contractual")
+
+
+def test_cada_item_invias_trae_subcapitulo_y_aiu_incluido(tmp_path):
+    from apu_tool.dominio.presupuesto_invias import leer_licitacion_invias
+    from tests.fixtures_invias import escribir_licitacion
+    alm = _almacen(tmp_path)
+    lec = leer_licitacion_invias(escribir_licitacion(tmp_path / "l.xlsx"))
+    cid = svc.construir_corrida(alm, "l.xlsx", lec.items, "DIURNO", False)
+    por_item = {i["item"]: i for i in svc.vista_corrida(alm, cid)["items"]}
+    assert (por_item["3"]["subcapitulo_codigo"], por_item["3"]["subcapitulo_nombre"]) == (
+        "2.1", "BASES, SUBBASES Y AFIRMADOS")
+    assert por_item["2"]["subcapitulo_codigo"] == ""
+    assert por_item["1"]["aiu_incluido_pct"] == 0.1
+    assert por_item["2"]["aiu_incluido_pct"] == 0.0

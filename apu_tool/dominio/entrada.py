@@ -1,8 +1,8 @@
 """Qué lector le toca a cada entidad. El ÚNICO punto de despacho.
 
-Un diccionario y no una jerarquía de clases: hay una sola implementación especializada
-(IDU), y un Protocol con una implementación es andamiaje. Agregar INVÍAS mañana es una
-entrada más en `LECTORES` y una función — sin tocar ningún `if` de `rutas.py`.
+Un diccionario y no una jerarquía de clases: hay dos lectores especializados (IDU e
+INVÍAS) y el resto usa el genérico. Agregar otra entidad es una entrada más en
+`LECTORES` y una función — sin tocar ningún `if` de `rutas.py`.
 
 Todos los lectores devuelven `LecturaPresupuesto`, así que el servicio y el frontend
 tienen un solo tipo de retorno y una sola forma de mostrar errores y advertencias.
@@ -18,6 +18,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from apu_tool import config
 from apu_tool.dominio.licitacion import read_licitacion
 from apu_tool.dominio.presupuesto import LecturaPresupuesto, leer_formulario_idu
+from apu_tool.dominio.presupuesto_invias import leer_licitacion_invias
 from apu_tool.nucleo.models import EntidadOrigen
 
 Lector = Callable[..., LecturaPresupuesto]
@@ -66,7 +67,7 @@ LECTORES: dict[EntidadOrigen, Lector] = {
     # El resto usa el importador genérico A PROPÓSITO: no se inventan formatos para
     # entidades cuyos archivos nadie midió. Ver "Fuera de alcance" en la especificación.
     EntidadOrigen.METRO_BOGOTA:    leer_generico,
-    EntidadOrigen.INVIAS:          leer_generico,
+    EntidadOrigen.INVIAS:          leer_licitacion_invias,
     EntidadOrigen.OTRA_PUBLICA:    leer_generico,
     EntidadOrigen.PRIVADA:         leer_generico,
     EntidadOrigen.NO_IDENTIFICADA: leer_generico,
@@ -74,7 +75,11 @@ LECTORES: dict[EntidadOrigen, Lector] = {
 
 # Entidades cuya estructura hay que confirmar antes de crear la corrida. Solo las que
 # tienen lector especializado: en el genérico no hay estructura que revisar.
-_CON_CONFIRMACION = frozenset({EntidadOrigen.IDU})
+# Espejo en el frontend: `web/src/lib/tipos.ts::ENTIDADES[].previa`.
+_CON_CONFIRMACION = frozenset({EntidadOrigen.IDU, EntidadOrigen.INVIAS})
+
+_FORMATOS = {EntidadOrigen.IDU: "idu_formulario_1",
+             EntidadOrigen.INVIAS: "invias_po"}
 
 
 def requiere_confirmacion(entidad: EntidadOrigen) -> bool:
@@ -83,7 +88,7 @@ def requiere_confirmacion(entidad: EntidadOrigen) -> bool:
 
 def formato_de(entidad: EntidadOrigen) -> str:
     """Etiqueta del formato leído; va a `origen_json.formato`."""
-    return "idu_formulario_1" if entidad is EntidadOrigen.IDU else "generico"
+    return _FORMATOS.get(entidad, "generico")
 
 
 def leer(entidad: EntidadOrigen, path: Path | str,

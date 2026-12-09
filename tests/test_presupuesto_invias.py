@@ -205,3 +205,42 @@ def test_un_libro_sin_el_encabezado_de_la_po(tmp_path):
     wb.active.append(["ITEM", "DESCRIPCION", "UNIDAD"])
     wb.save(p)
     assert leer_licitacion_invias(p).errores[0].startswith("sin_actividades:")
+
+
+def _con_celda_costo_directo(tmp_path, valor):
+    """Guarda la licitación y deja `valor` en la celda del TOTAL COSTO DIRECTO de una hoja."""
+    p = escribir_licitacion(tmp_path / "l.xlsx")
+    wb = openpyxl.load_workbook(p)
+    ws = wb["700.1"]
+    for fila in ws.iter_rows():
+        for c in fila:
+            if isinstance(c.value, str) and c.value.startswith("TOTAL COSTO DIRECTO"):
+                ws.cell(c.row, c.column + 1).value = valor
+    wb.save(p)
+    return leer_licitacion_invias(p)
+
+
+def test_un_costo_directo_en_blanco_es_referencia_faltante(tmp_path):
+    assert _con_celda_costo_directo(tmp_path, None).errores[0].startswith(
+        "apu_referencia_faltante:")
+
+
+def test_un_costo_directo_en_cero_es_referencia_faltante(tmp_path):
+    assert _con_celda_costo_directo(tmp_path, 0).errores[0].startswith(
+        "apu_referencia_faltante:")
+
+
+def test_un_inf_en_el_valor_unitario_de_la_po_no_levanta(tmp_path):
+    p = escribir_licitacion(tmp_path / "l.xlsx")
+    wb = openpyxl.load_workbook(p)
+    ws = wb["PO"]
+    for fila in ws.iter_rows():
+        for c in fila:
+            if c.column == 11 and isinstance(c.value, (int, float)) and c.value > 0:
+                c.value = "inf"
+                break
+        else:
+            continue
+        break
+    wb.save(p)
+    leer_licitacion_invias(p)                      # basta con que no levante

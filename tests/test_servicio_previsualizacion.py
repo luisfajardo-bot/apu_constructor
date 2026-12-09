@@ -93,7 +93,7 @@ def test_previsualizar_de_una_entidad_generica_no_trae_capitulos(tmp_path):
     ws.append(["ITEM", "DESCRIPCION", "UNIDAD", "CANTIDAD", "PRECIO", "TURNO"])
     ws.append(["1", "EXCAVACION MANUAL", "M3", 10, 45000, "DIURNO"])
     wb.save(p)
-    prev = svc.previsualizar(EntidadOrigen.INVIAS, p.read_bytes(), "plana.xlsx")
+    prev = svc.previsualizar(EntidadOrigen.METRO_BOGOTA, p.read_bytes(), "plana.xlsx")
     assert prev["capitulos"] == []
     assert prev["actividades"] == 1
     assert prev["puede_aprobar"] is True

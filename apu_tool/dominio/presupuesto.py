@@ -25,6 +25,7 @@ corrida (que los rechaza con 400).
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 import zipfile
@@ -369,6 +370,9 @@ TIPOS_ADVERTENCIA = (
     # Un SUBTOTAL que no cierra ninguna actividad leída: el resumen general del final
     # (normal, dos por archivo en L5 y L3) o el de un capítulo cuyas filas no entraron.
     "subtotal_ignorado",
+    # INVÍAS: una actividad cuyo valor YA trae AIU (el Rutinario, sin hoja de APU).
+    # Entra con ese valor y `aiu_incluido_pct`; lo emite `presupuesto_invias.py`.
+    "contractual_con_aiu",
 )
 
 
@@ -626,16 +630,17 @@ def _to_float(v) -> float:
     if v is None:
         return 0.0
     if isinstance(v, (int, float)):
-        return float(v)
+        return float(v) if math.isfinite(v) else 0.0
     s = str(v).strip().replace("$", "").replace(" ", "")
     if "," in s and "." in s:
         s = s.replace(".", "").replace(",", ".")
     elif "," in s:
         s = s.replace(",", ".")
     try:
-        return float(s)
+        f = float(s)
     except ValueError:
         return 0.0
+    return f if math.isfinite(f) else 0.0     # "inf"/"nan" en una celda de texto
 
 
 def _code(v) -> str:

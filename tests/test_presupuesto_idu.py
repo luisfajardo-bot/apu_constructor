@@ -485,11 +485,12 @@ def test_una_fila_que_parece_actividad_no_se_ignora_callada(tmp_path):
 
 def test_el_vocabulario_de_advertencias_solo_promete_lo_que_emite():
     # Un tipo declarado que nadie dispara es una promesa vacía: el frontend lo pinta en
-    # su leyenda y el usuario lo espera.
+    # su leyenda y el usuario lo espera. Los dos lectores comparten el vocabulario.
     import re as _re
     from pathlib import Path
     from apu_tool.dominio.presupuesto import TIPOS_ADVERTENCIA
-    fuente = Path("apu_tool/dominio/presupuesto.py").read_text(encoding="utf-8")
+    fuente = "".join(Path(f"apu_tool/dominio/{m}.py").read_text(encoding="utf-8")
+                     for m in ("presupuesto", "presupuesto_invias"))
     emitidos = set(_re.findall(r'Advertencia\(\s*"([a-z_]+)"', fuente))
     assert set(TIPOS_ADVERTENCIA) == emitidos
 
@@ -681,3 +682,10 @@ def test_subtotal_de_un_capitulo_cuyas_filas_no_entraron_sigue_contando(tmp_path
     wb.save(p)
     lec = leer_formulario_idu(p)
     assert lec.conciliacion["subtotales_ok"] is False
+
+
+def test_to_float_no_deja_pasar_inf_ni_nan():
+    from apu_tool.dominio.presupuesto import _to_float
+    assert _to_float("inf") == 0.0
+    assert _to_float("nan") == 0.0
+    assert _to_float(float("inf")) == 0.0

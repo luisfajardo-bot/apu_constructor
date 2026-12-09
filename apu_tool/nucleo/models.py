@@ -313,7 +313,7 @@ class EntidadOrigen(str, Enum):
     lector se usa (`dominio/entrada.py`). `str, Enum` como MatchStatus, para que
     sobreviva a `asdict()` y a `json.dumps()` sin conversión.
 
-    Hoy solo IDU tiene lector especializado. Las demás usan el importador genérico a
+    IDU e INVÍAS tienen lector especializado. Las demás usan el importador genérico a
     propósito: no se inventan reglas para formatos que nadie midió.
     """
     IDU = "IDU"

@@ -41,16 +41,24 @@ def test_todas_las_entidades_tienen_lector():
     assert set(entrada.LECTORES) == set(EntidadOrigen)
 
 
-def test_solo_idu_exige_confirmacion_hoy():
-    assert entrada.requiere_confirmacion(EntidadOrigen.IDU) is True
-    for otra in EntidadOrigen:
-        if otra is not EntidadOrigen.IDU:
-            assert entrada.requiere_confirmacion(otra) is False
+def test_idu_e_invias_exigen_confirmacion():
+    con_lector_propio = {EntidadOrigen.IDU, EntidadOrigen.INVIAS}
+    for e in EntidadOrigen:
+        assert entrada.requiere_confirmacion(e) is (e in con_lector_propio), e
 
 
-def test_formato_de_distingue_idu_del_generico():
+def test_formato_de_distingue_los_lectores():
     assert entrada.formato_de(EntidadOrigen.IDU) == "idu_formulario_1"
-    assert entrada.formato_de(EntidadOrigen.INVIAS) == "generico"
+    assert entrada.formato_de(EntidadOrigen.INVIAS) == "invias_po"
+    assert entrada.formato_de(EntidadOrigen.METRO_BOGOTA) == "generico"
+
+
+def test_invias_lee_la_po_con_capitulos(tmp_path):
+    from tests.fixtures_invias import escribir_licitacion
+    lec = entrada.leer(EntidadOrigen.INVIAS, escribir_licitacion(tmp_path / "l.xlsx"))
+    assert lec.errores == []
+    assert lec.parser_version == "invias-po/1"
+    assert len(lec.capitulos) == 4
 
 
 def test_idu_lee_el_formulario_1_con_capitulos(tmp_path):
@@ -72,7 +80,7 @@ def _plana(path):
 def test_las_demas_entidades_usan_el_importador_generico(tmp_path):
     # Una lista plana normal: sin capítulos, sin conciliación, y NO se rompe.
     p = _plana(tmp_path / "plana.xlsx")
-    for e in (EntidadOrigen.METRO_BOGOTA, EntidadOrigen.INVIAS,
+    for e in (EntidadOrigen.METRO_BOGOTA,
               EntidadOrigen.OTRA_PUBLICA, EntidadOrigen.PRIVADA,
               EntidadOrigen.NO_IDENTIFICADA):
         lec = entrada.leer(e, p)

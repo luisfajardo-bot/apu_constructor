@@ -66,7 +66,7 @@ mesa de composición ──► chat con el agente (busca, sin dinero) ──► 
 chat de consulta (siempre a mano) ──► IA busca (sin dinero) y escribe marcadores ──► servidor pone las cifras
 
 Interfaces sobre el mismo pipeline (dominio/pipeline.py):
-  interfaz/{cli,gui}.py (local) · servicio/ (FastAPI, 74 endpoints) + web/ (React) para multiusuario
+  interfaz/{cli,gui}.py (local) · servicio/ (FastAPI, 86 endpoints) + web/ (React) para multiusuario
 ```
 
 `apu_tool/config.py` es transversal, fuera de cualquier paquete: rutas, umbrales de
@@ -91,6 +91,7 @@ matching, modelo de IA, clasificación de precios.
 | `carpetas_db.py`  | SQLite de carpetas de corridas |
 | `corridas_db.py`  | SQLite de `corridas.db` (estado de corridas en curso) |
 | `composiciones_db.py` | SQLite del expediente de composición (vive en `corridas.db`, repo aparte por dominio, como `carpetas_db.py`) |
+| `referencias_db.py` | SQLite de la biblioteca de APUs de referencia (INVÍAS; vive en `corridas.db`, repo aparte por dominio, LLEVA DINERO) |
 | `auditoria_db.py` | SQLite de auditoría (`seguridad.db`) |
 | `notas_db.py`     | SQLite de notas de insumos/APUs (vive en `seguridad.db`, sobrevive a `seed --force`) |
 | `perfiles_db.py`  | SQLite de perfiles (identidad + rol) |
@@ -106,6 +107,7 @@ matching, modelo de IA, clasificación de precios.
 |--------|-----------------|
 | `licitacion.py`          | lectura de la lista de entrada + generador de ejemplo |
 | `presupuesto.py`         | lectura del Formulario 1 del IDU: capítulos, validación y conciliación |
+| `presupuesto_invias.py`  | lectura de la licitación INVÍAS (hoja PO + hojas de APU): capítulos en dos niveles, contractual sin AIU, conciliación, referencias y `huella` |
 | `entrada.py`             | registro entidad → lector de presupuesto (único punto de despacho) |
 | `matching.py`            | matcher determinístico (fuzzy, sin dependencias externas) |
 | `cruce.py`               | cruce insumo-de-APU ↔ insumo-de-catálogo por código+nombre |
@@ -140,6 +142,7 @@ matching, modelo de IA, clasificación de precios.
 | `seguridad_headers.py` | middleware de headers de seguridad (HSTS, CSP, etc.) |
 | `corridas.py`          | lógica de servicio de corridas (armado en vivo, revisión con IA) |
 | `consulta.py`          | chat de consulta, el lado con dinero: reemplaza los marcadores con las cifras de `vista_corrida` y `PricingEngine` |
+| `referencias.py`       | biblioteca de APUs de referencia: guarda la fuente al crear la corrida confirmada y sirve el APU de una fila (lleva dinero, nunca va a la IA) |
 | `composicion.py`       | lógica de servicio del agente de composición (hermano de `corridas.py`): recuperar, generar (SSE), editar, aprobar, rechazar |
 | `insumos.py`           | lógica de servicio para editar insumos |
 | `insumos_ocultos.py`   | insumos ocultos: eco de un APU, sin uso real (no se borran) |
@@ -434,8 +437,8 @@ matching, modelo de IA, clasificación de precios.
 - **Entidad de origen y capítulos (ruta IDU).** Al crear una corrida se elige la
   **entidad** (`nucleo/models.py::EntidadOrigen`: IDU, METRO_BOGOTA, INVIAS,
   OTRA_PUBLICA, PRIVADA, NO_IDENTIFICADA). `dominio/entrada.py` es el **único** punto de
-  despacho —un diccionario `entidad → lector`, no una jerarquía de clases—; hoy solo IDU
-  tiene lector especializado y el resto usa el importador genérico **a propósito**.
+  despacho —un diccionario `entidad → lector`, no una jerarquía de clases—; IDU e INVÍAS
+  tienen lector especializado y el resto usa el importador genérico **a propósito**.
   Con IDU, `POST /api/corridas/previsualizar` lee el Formulario 1, detecta capítulos y
   actividades y devuelve el resumen **sin escribir nada**; la corrida se crea recién
   cuando el usuario aprueba, y `POST /api/corridas` exige `confirmada=true` **y relee y
@@ -493,6 +496,46 @@ matching, modelo de IA, clasificación de precios.
     L3.
 
   Spec: `docs/superpowers/specs/2026-11-25-contractual-sin-aiu-design.md`.
+- **Licitación INVÍAS (Fase A, lector `invias-po/1`).** `dominio/presupuesto_invias.py`,
+  registrado en `entrada.LECTORES`, con previsualización obligatoria como el IDU. Lee la
+  hoja `PO` (la que tiene encabezado y valores; el formulario del oferente sin precios es
+  el error `formulario_sin_precios`) y una hoja de APU por ítem de pago. Capítulos en dos
+  niveles: `LicitacionItem.subcapitulo_codigo/nombre` (`"2.1"`), y
+  `resumen_por_capitulo` gana `subcapitulos` (mismas métricas, `[]` si no hay) y
+  `con_aiu_pct`. **El contractual es el costo directo de la hoja de APU redondeado al
+  peso** (`mul_redondeado(cd, 1)`), no el valor de la PO dividido por un factor; el
+  valor de la PO solo verifica (`total_fila_no_concilia`). Medido en 062/064: la PO es
+  `floor(cd × 1,30 + 0,5)` en las 54 hojas. Excepción: un capítulo «INCLUYE AIU» sin hoja
+  (el Rutinario) entra con su valor CON AIU y `aiu_incluido_pct`, y eso se rotula en
+  todas las superficies con UNA regla por datos (`report.filas_con_aiu_incluido`):
+  alerta «contractual con AIU 10 %», nota en INFO/RESUMEN/DESGLOSE, `aiu_incluido` y
+  `rotulo_contractual` en la vista, « (con AIU)» en el chat de consulta.
+  `hay_columna_sin_aiu` no cambia. El rótulo del contractual sale de UN solo helper,
+  `report.rotulo_contractual`: la previa y la vista dicen lo mismo (IDU y lista plana
+  no cambian). La alerta del AIU deja el capítulo del Rutinario «Incompleto» y su margen
+  «parcial», igual que un capítulo con una fila de costo a mano.
+  Los APUs de la licitación se guardan como
+  **referencia** (`referencia_fuente` + `referencia_apu`, schema corridas, repo
+  `datos/referencias_db.py` + `datos/pg/referencias_pg.py`) al crear la corrida
+  confirmada, nunca en la previa, en una transacción e idempotente por
+  `(entidad, tipo, clave, huella)`; el id va en `origen.referencia_fuente_id` (sin FK) y
+  el panel «APU INVÍAS» de la fila lo pide a `GET
+  /api/corridas/{id}/items/{seq}/referencia`. Todo eso lleva dinero
+  (`costo_directo`, `componentes_ref`, `aiu_json`… en `_FORBIDDEN_KEYS`). La
+  rehidratación de `item_json`/`plan_json` ignora claves desconocidas
+  (`models.licitacion_item_desde_dict`). CLI y GUI siguen con el genérico. INVÍAS ya no
+  pasa por el importador genérico: una lista plana subida como INVÍAS da
+  `sin_actividades` (para listas planas usa otra entidad).
+  **Orden de despliegue:** el commit de rehidratación tolerante (d73ecbf) va SOLO primero
+  a master y se confirma en vivo; después el resto. Y no crees ninguna corrida INVÍAS
+  hasta que el segundo despliegue esté completo: durante el drenaje una instancia vieja
+  leería `plan_json` botando `subcapitulo_*`/`aiu_incluido_pct` y dejaría el Rutinario
+  sin rotular. Paso manual en producción: aplicar
+  `supabase/migrations/0009_referencias_rls.sql`. Riesgos
+  residuales: la regresión con los pliegos reales se salta sin
+  `APU_INVIAS_062_XLSX`/`APU_INVIAS_064_XLSX`; `seed --force` en SQLite no borra las
+  referencias (en Postgres sí, con el `DROP SCHEMA corridas`).
+  Spec: `docs/superpowers/specs/2026-12-07-invias-fase-a-design.md`.
 - **Notas de insumos y APUs.** Tabla `nota` en `seguridad.db` / schema `seguridad`, y
   no en precios/apus **a propósito**: `seed --force` reescribe esas dos bases. El dueño es
   un enlace blando por identidad (insumo `codigo|nombre_norm`, APU `codigo|TURNO`), nunca
@@ -592,9 +635,13 @@ precios y el orquestador. Corre `pytest` antes de dar algo por terminado.
   pinta) y las dos hojas de Excel. El frontend no suma dinero.
 - No crees una corrida de la ruta IDU sin `confirmada=true`, y no confíes en ese flag:
   el endpoint **relee y revalida** el archivo, porque el cliente puede mentir.
-- No le inventes reglas de formato a Metro, INVÍAS ni a las demás entidades. Están en el
+- No le inventes reglas de formato a Metro ni a las demás entidades. Están en el
   registro de `dominio/entrada.py` apuntando al importador genérico **a propósito**: no
-  hay un archivo real medido que justifique otra cosa.
+  hay un archivo real medido que justifique otra cosa. INVÍAS sí tiene lector, porque se
+  midió sobre dos pliegos reales (062 y 064).
+- No le quites el AIU al valor de la PO del INVÍAS dividiendo por 1,30: el costo directo
+  ya viene en la hoja de APU, y la PO solo verifica. Y no metas una referencia
+  (`referencia_apu`, el panel «APU INVÍAS») en un payload hacia la IA: lleva precios.
 - No metas una nota en un payload hacia la IA. Es texto libre y lleva montos
   («cotización a $45.000»); `nota`, `notas` y `ultima_nota` están en `_FORBIDDEN_KEYS`
   para que el intento **falle**. Y no calcules el ícono de notas fila por fila: el

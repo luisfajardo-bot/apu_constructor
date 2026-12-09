@@ -131,8 +131,8 @@ sigue distinguiendo la fuente).
   el cierre y el siguiente título (IVA y TOTAL del Rutinario) se guardan en la conciliación de ese
   capítulo.
 - **Fin de actividades:** `SUBTOTAL BÁSICO DE OBRAS`. Desde ahí, cada fila con valor en `VALOR
-  TOTAL` se guarda como `{rotulo, valor}`, en orden y sin interpretar, con el rótulo de la primera
-  celda de texto de la fila que no sea `NO MODIFICAR`.
+  TOTAL` se guarda como `{rotulo, valor}`, en orden y sin interpretar, con el rótulo del primer
+  texto de la fila, buscando desde la columna DESCRIPCIÓN hacia la derecha y saltando `NO MODIFICAR`.
 
 **Cada actividad produce un `LicitacionItem`:**
 

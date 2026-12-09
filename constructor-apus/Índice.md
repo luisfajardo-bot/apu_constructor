@@ -1,6 +1,6 @@
 # Índice
 
-Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 70 planes, 77 specs. Las notas espejo no se editan aquí; la fuente de verdad sigue siendo `docs/` y la raíz del repo.
+Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 70 planes, 78 specs. Las notas espejo no se editan aquí; la fuente de verdad sigue siendo `docs/` y la raíz del repo.
 
 ## Arquitectura y referencia
 
@@ -34,6 +34,7 @@ Vault autogenerada por `scripts/actualizar_vault.py` en cada commit — 70 plane
 
 | Fecha | Título |
 | --- | --- |
+| 2026-12-09 | [[Specs/2026-12-09-invias-equivalencias-design|Equivalencias INVÍAS y «Crear APU desde el APU INVÍAS» — diseño]] |
 | 2026-12-07 | [[Specs/2026-12-07-rendimiento-fase-1-design|Rendimiento, Fase 1: ganancias seguras]] |
 | 2026-12-07 | [[Specs/2026-12-07-invias-fase-a-design|INVÍAS, Fase A: lector de la licitación, capítulos en dos niveles y APUs de referencia]] |
 | 2026-12-04 | [[Specs/2026-12-04-alertas-subapu-y-foto-design|Alertas de costeo dentro de sub-APUs y en la foto congelada]] |

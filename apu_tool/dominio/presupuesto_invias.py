@@ -20,12 +20,37 @@ de los títulos.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import re
+import zipfile
 from pathlib import Path
 from typing import Optional
 
 import openpyxl
+from openpyxl.utils.exceptions import InvalidFileException
 
-from apu_tool.dominio.presupuesto import _fmt, _val, item_pago_texto, norm_encabezado
+from apu_tool import config
+from apu_tool.dominio.presupuesto import (
+    MAX_FILAS_ENCABEZADO, Advertencia, Capitulo, LecturaPresupuesto, _cantidad_valida,
+    _code, _fmt, _to_float, _val, item_pago_texto, norm_encabezado)
+from apu_tool.nucleo.models import LicitacionItem
+from apu_tool.nucleo.redondeo import mul_redondeado
+
+PARSER_VERSION = "invias-po/1"
+
+# Encabezado de la PO, por igualdad de texto normalizado (`norm_encabezado`).
+_COLUMNAS_PO = {
+    "consecutivo": "consecutivo", "item de pago": "item_pago",
+    "descripcion": "descripcion", "unid": "unidad", "unidad": "unidad", "und": "unidad",
+    "cantidad": "cantidad", "valor unitario": "valor_unitario",
+    "valor total": "valor_total",
+}
+_OBLIGATORIAS_PO = ("consecutivo", "item_pago", "descripcion", "unidad", "cantidad",
+                    "valor_unitario")
+# «VALOR UNITARIO (INCLUYE AIU 10%)» normalizado: el número es el AIU que ya trae.
+_VU_CON_AIU = re.compile(r"^valor unitario incluye aiu (\d+) ?%$")
+_CLAVE = re.compile(r"^[A-Z]{2,}(-[A-Z0-9]+)+-\d{4}$")
 
 # Hojas de APU: secciones y sus columnas (encabezado normalizado -> campo).
 _SECCIONES = {"i equipo": "equipo", "ii materiales": "material",
@@ -138,3 +163,308 @@ def leer_hoja_apu(filas: list[list[tuple]]) -> Optional[dict]:
     return {**{"item": "", "descripcion": "", "unidad": "", "grupo_ajuste": ""},
             **datos, "costo_directo": costo_directo, "aiu": aiu,
             "precio_unitario": precio_unitario, "componentes_ref": componentes}
+
+
+def _encabezado(valores: list) -> Optional[tuple[dict[str, int], Optional[int]]]:
+    """(columnas, AIU incluido en %) si la fila es el encabezado de la PO; None si no."""
+    cols: dict[str, int] = {}
+    aiu: Optional[int] = None
+    for i, v in enumerate(valores):
+        t = norm_encabezado(v) if isinstance(v, str) else ""
+        if t in _COLUMNAS_PO:
+            cols.setdefault(_COLUMNAS_PO[t], i)
+        elif (m := _VU_CON_AIU.match(t)):
+            cols.setdefault("valor_unitario", i)
+            aiu = int(m.group(1))
+    if all(c in cols for c in _OBLIGATORIAS_PO):
+        return cols, aiu
+    return None
+
+
+def _primer_encabezado(filas: list[list[tuple]]) -> tuple[int, Optional[dict]]:
+    for i, fila in enumerate(filas[:MAX_FILAS_ENCABEZADO]):
+        enc = _encabezado([c[0] for c in fila])
+        if enc:
+            return i, enc[0]
+    return -1, None
+
+
+def _tiene_precios(filas: list[list[tuple]], idx: int, cols: dict) -> bool:
+    return any(_es_numero(_val(f, cols["consecutivo"]))
+               and _to_float(_val(f, cols["valor_unitario"])) > 0
+               for f in filas[idx + 1:])
+
+
+def _identificacion(filas: list[list[tuple]], hasta: int) -> dict:
+    """clave = la primera celda que casa con el patrón de proceso; objeto = el texto
+    siguiente en esa columna; region = el primer título `PRESUPUESTO OBRA …`."""
+    clave, objeto, region, col_clave = "", "", "", None
+    for fila in filas[:hasta]:
+        for i, (v, _f) in enumerate(fila):
+            t = _texto(v)
+            if not t:
+                continue
+            if col_clave is not None and not objeto and i == col_clave:
+                objeto = t
+            if not clave and _CLAVE.match(t):
+                clave, col_clave = t, i
+            if not region and norm_encabezado(t).startswith("presupuesto obra"):
+                region = t
+    return {"clave": clave, "objeto": objeto, "region": region}
+
+
+def huella(referencias: list[dict]) -> str:
+    """sha256 del JSON canónico de las referencias YA parseadas (no de los bytes del
+    archivo: el formulario del oferente puede cambiar y los APUs no)."""
+    canon = json.dumps(sorted(referencias, key=lambda r: r["item"]),
+                       sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+class _RecorridoPO:
+    """Recorre la hoja PO fila por fila. Estructural: encabezado = capítulo nuevo,
+    consecutivo numérico = actividad, rótulo BÁSICO = cierre de capítulo, rótulo
+    SUBTOTAL BÁSICO = fin de actividades.
+
+    Un título (texto en CONSECUTIVO) dentro de un capítulo abierto es subcapítulo; uno
+    que llega después del cierre, o antes del primer encabezado, queda pendiente como
+    nombre del próximo capítulo. Por eso `OBRAS` no es nada: lo pisa el título que
+    viene antes del siguiente encabezado."""
+
+    def __init__(self, cols: dict, refs: dict[str, dict], default_shift: str):
+        self.cols = cols
+        self.refs = refs
+        self.shift = default_shift
+        self.items: list[LicitacionItem] = []
+        self.capitulos: list[Capitulo] = []
+        self.avisos: list[Advertencia] = []
+        self.faltantes: list[str] = []
+        self.ignoradas = 0
+        self.pendiente, self.fila_pendiente = "", 0
+        self.cap: Optional[dict] = None
+        self.caps: list[dict] = []
+        self.sub: tuple[str, str] = ("", "")
+        self.cerrado = False
+        self.fin = False
+        self.terminado = False
+        self.subtotal_obras: Optional[float] = None
+        self.cierre: list[dict] = []
+
+    def _rotulo(self, fila) -> str:
+        """El rótulo de una fila de cierre: el primer texto desde DESCRIPCIÓN que no
+        sea `NO MODIFICAR`. Desde DESCRIPCIÓN y no desde la primera celda: en el real,
+        la fila de gestión social trae «Especificacion Particular» antes del rótulo."""
+        for v, _f in fila[self.cols["descripcion"]:]:
+            t = _texto(v)
+            if t and norm_encabezado(t) != "no modificar":
+                return t
+        return ""
+
+    def procesar(self, fila: list, n: int) -> None:
+        if self.fin:
+            total = _val(fila, self.cols.get("valor_total"))
+            if _es_numero(total):
+                rot = self._rotulo(fila)
+                self.cierre.append({"rotulo": rot, "valor": float(total)})
+                # Después del VALOR TOTAL viene la tabla del AIU (A=0,2…): no es cierre.
+                self.terminado = norm_encabezado(rot).startswith("valor total")
+            return
+        valores = [c[0] for c in fila]
+        enc = _encabezado(valores)
+        if enc:
+            self._abrir_capitulo(enc[1], n)
+            return
+        cons = _val(fila, self.cols["consecutivo"])
+        rot_vu = norm_encabezado(_texto(_val(fila, self.cols["valor_unitario"])))
+        if _es_numero(cons) and self.cap is not None:
+            self._actividad(fila, cons, n)
+        elif "basico" in rot_vu and "subtotal" in rot_vu:
+            self.fin = True
+            total = _val(fila, self.cols.get("valor_total"))
+            self.subtotal_obras = float(total) if _es_numero(total) else None
+            self.cierre.append({"rotulo": _texto(_val(fila, self.cols["valor_unitario"])),
+                                "valor": self.subtotal_obras or 0.0})
+        elif "basico" in rot_vu and self.cap is not None:
+            total = _val(fila, self.cols.get("valor_total"))
+            self.cap["basico"] = float(total) if _es_numero(total) else None
+            self.cerrado = True
+        elif _texto(cons):
+            if self.cap is not None and not self.cerrado:
+                self.cap["n_sub"] += 1
+                self.sub = (f"{self.cap['codigo']}.{self.cap['n_sub']}", _texto(cons))
+            else:
+                self.pendiente, self.fila_pendiente = _texto(cons), n
+        elif self.cap is not None and any(v not in (None, "") for v in valores):
+            total = _val(fila, self.cols.get("valor_total"))
+            if self.cerrado and _es_numero(total) and self._rotulo(fila):
+                # IVA y TOTAL del Rutinario: se guardan, no se interpretan.
+                self.cap["posteriores"].append(
+                    {"rotulo": self._rotulo(fila), "valor": float(total)})
+            else:
+                self.ignoradas += 1
+
+    def _abrir_capitulo(self, aiu: Optional[int], n: int) -> None:
+        orden = len(self.capitulos) + 1
+        nombre = self.pendiente or f"CAPÍTULO {orden}"
+        self.capitulos.append(Capitulo(str(orden), nombre, orden,
+                                       self.fila_pendiente or n))
+        self.cap = {"codigo": str(orden), "nombre": nombre, "aiu": aiu, "n_sub": 0,
+                    "basico": None, "suma_po": 0, "posteriores": []}
+        self.caps.append(self.cap)
+        self.pendiente, self.fila_pendiente = "", 0
+        self.sub = ("", "")
+        self.cerrado = False
+
+    def _actividad(self, fila, cons, n: int) -> None:
+        c = self.cols
+        desc = _texto(_val(fila, c["descripcion"]))
+        und = _texto(_val(fila, c["unidad"]))
+        cantidad = _val(fila, c["cantidad"])
+        consecutivo = _code(cons)
+        if not desc or not und or not _cantidad_valida(cantidad):
+            self.avisos.append(Advertencia(
+                "fila_relevante_ignorada", n,
+                f"Consecutivo {consecutivo}: falta la descripción, la unidad o una "
+                f"cantidad mayor que cero; la fila no entró."))
+            return
+        crudo = _val(fila, c["item_pago"])
+        item_pago = (item_pago_texto(crudo, _fmt(fila, c["item_pago"]))
+                     if _es_numero(crudo) else _texto(crudo))
+        vu = _to_float(_val(fila, c["valor_unitario"]))
+        self.cap["suma_po"] += mul_redondeado(vu, float(cantidad))
+        ref = self.refs.get(item_pago) if item_pago else None
+        aiu_pct = 0.0
+        if ref is not None and ref["costo_directo"] > 0:
+            # Lo que se ve es lo que se multiplica: el costo directo redondeado al peso.
+            precio = mul_redondeado(ref["costo_directo"], 1)
+            sin_aiu = precio
+            # Verificación sobre el CRUDO, con el AIU de la propia hoja (no se divide
+            # por 1,30: el contractual sin AIU ya está escrito en la hoja).
+            factor = 1 + ref["aiu"]["a"] + ref["aiu"]["i"] + ref["aiu"]["u"]
+            con_aiu = mul_redondeado(ref["costo_directo"], factor)
+            if abs(con_aiu - vu) > 1:
+                self.avisos.append(Advertencia(
+                    "total_fila_no_concilia", n,
+                    f"Ítem {item_pago}: el costo directo de su hoja con el AIU de la "
+                    f"hoja da {con_aiu:,} y la PO dice {vu:,.0f}."))
+        elif not item_pago and self.cap["aiu"] is not None:
+            precio, sin_aiu = vu, 0.0
+            aiu_pct = self.cap["aiu"] / 100
+            self.avisos.append(Advertencia(
+                "contractual_con_aiu", n,
+                f"Consecutivo {consecutivo} ({desc}): no tiene hoja de APU y su valor "
+                f"ya incluye AIU {self.cap['aiu']} %. Entra con ese valor; iguala el "
+                f"costo al contractual o ponlo a mano."))
+        else:
+            self.faltantes.append(item_pago or f"consecutivo {consecutivo}")
+            precio, sin_aiu = 0.0, 0.0
+        sub_cod, sub_nom = self.sub
+        self.items.append(LicitacionItem(
+            item=consecutivo, descripcion=desc, unidad=und, cantidad=float(cantidad),
+            precio_contractual=precio, shift=self.shift,
+            categoria=self.cap["nombre"], codigo_sugerido="",
+            capitulo_codigo=self.cap["codigo"], capitulo_nombre=self.cap["nombre"],
+            subcapitulo_codigo=sub_cod, subcapitulo_nombre=sub_nom,
+            item_pago_original=item_pago, fila_origen=n,
+            precio_contractual_sin_aiu=sin_aiu, aiu_incluido_pct=aiu_pct))
+
+    def errores(self) -> list[str]:
+        if not self.items:
+            return ["sin_actividades: la hoja PO no tiene actividades legibles."]
+        if self.faltantes:
+            return ["apu_referencia_faltante: estas actividades no tienen una hoja de "
+                    "APU con TOTAL COSTO DIRECTO legible, y sin él no hay contractual: "
+                    + ", ".join(self.faltantes) + "."]
+        return []
+
+    def conciliacion(self) -> dict:
+        """Verificación contra el Excel (con AIU, como la PO) y el contractual de la
+        corrida. Va a `origen_json.conciliacion`, que está en `_FORBIDDEN_KEYS`.
+        «Obras» = los capítulos cuyo encabezado NO dice INCLUYE AIU (regla por datos)."""
+        ok = True
+        for cap in self.caps:
+            if cap["basico"] is not None and round(cap["basico"]) != cap["suma_po"]:
+                ok = False
+                self.avisos.append(Advertencia(
+                    "subtotal_no_concilia", 0,
+                    f"Capítulo {cap['codigo']} ({cap['nombre']}): la línea básica dice "
+                    f"{cap['basico']:,.0f} y las actividades de la PO suman "
+                    f"{cap['suma_po']:,} (con AIU, como el Excel)."))
+        obras = sum(cap["basico"] or 0 for cap in self.caps if cap["aiu"] is None)
+        diferencia = 0.0
+        if self.subtotal_obras is not None:
+            diferencia = self.subtotal_obras - obras
+            if round(diferencia) != 0:
+                ok = False
+                self.avisos.append(Advertencia(
+                    "subtotal_no_concilia", 0,
+                    f"Las líneas básicas de obras suman {obras:,.0f} y el SUBTOTAL "
+                    f"BÁSICO DE OBRAS dice {self.subtotal_obras:,.0f}."))
+        return {
+            "contractual": sum(mul_redondeado(i.precio_contractual, i.cantidad)
+                               for i in self.items),
+            "subtotales_ok": ok,
+            "diferencia": diferencia,
+            "capitulos": [{"codigo": c["codigo"], "nombre": c["nombre"],
+                           "basico": c["basico"], "suma_po": c["suma_po"],
+                           "posteriores": c["posteriores"]} for c in self.caps],
+            "subtotal_obras": self.subtotal_obras,
+            "cierre": self.cierre,
+        }
+
+
+def leer_licitacion_invias(path: Path | str, default_shift: str = config.SHIFT_DIURNO,
+                           **_kw) -> LecturaPresupuesto:
+    """Lee la licitación INVÍAS. Determinístico, sin IA, nunca levanta.
+
+    Elección de la hoja: candidatas = hojas con el encabezado de la PO en sus primeras
+    `MAX_FILAS_ENCABEZADO` filas; gana la que tiene valores unitarios y, con empate, la
+    que se llama `PO`. Ninguna con valores: es el formulario del oferente, y no se crea
+    una corrida en $0."""
+    try:
+        libro = _leer_libro(Path(path))
+    except (zipfile.BadZipFile, InvalidFileException, OSError, KeyError) as exc:
+        return LecturaPresupuesto(parser_version=PARSER_VERSION, errores=[
+            "archivo_invalido: el archivo no es un Excel válido o está dañado "
+            f"({exc})."])
+
+    candidatas: dict[str, tuple[int, dict]] = {}
+    refs: dict[str, dict] = {}
+    for nombre, filas in libro.items():
+        idx, cols = _primer_encabezado(filas)
+        if cols is not None:
+            candidatas[nombre] = (idx, cols)
+        elif (ref := leer_hoja_apu(filas)) is not None:
+            refs[nombre.strip()] = ref
+    # Primero por nombre de hoja; si no, por el ítem de su bloque DATOS.
+    for ref in list(refs.values()):
+        if ref["item"]:
+            refs.setdefault(ref["item"], ref)
+
+    if not candidatas:
+        return LecturaPresupuesto(parser_version=PARSER_VERSION, errores=[
+            "sin_actividades: ninguna hoja trae el encabezado de la PO (CONSECUTIVO, "
+            "ÍTEM DE PAGO, DESCRIPCIÓN, UNID., CANTIDAD, VALOR UNITARIO). Hojas: "
+            + ", ".join(libro) + "."])
+    con_precios = [h for h, (i, c) in candidatas.items()
+                   if _tiene_precios(libro[h], i, c)]
+    if not con_precios:
+        return LecturaPresupuesto(parser_version=PARSER_VERSION, errores=[
+            "formulario_sin_precios: este es el formulario del oferente, sin precios; "
+            "sube el archivo que trae la hoja PO."])
+    hoja = next((h for h in con_precios if norm_encabezado(h) == "po"), con_precios[0])
+    idx, cols = candidatas[hoja]
+    filas = libro[hoja]
+
+    ctx = _RecorridoPO(cols, refs, default_shift)
+    for n, fila in enumerate(filas, start=1):
+        ctx.procesar(fila, n)
+        if ctx.terminado:
+            break
+    conciliacion = ctx.conciliacion()
+    return LecturaPresupuesto(
+        items=ctx.items, capitulos=ctx.capitulos, hoja=hoja, fila_encabezado=idx + 1,
+        filas_ignoradas=ctx.ignoradas, errores=ctx.errores(), advertencias=ctx.avisos,
+        conciliacion=conciliacion, parser_version=PARSER_VERSION,
+        referencias=[{**ref, "item": k} for k, ref in refs.items()],
+        fuente_referencia=_identificacion(filas, idx))

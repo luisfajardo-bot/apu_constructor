@@ -391,6 +391,14 @@ class LecturaPresupuesto:
     conciliacion: dict = field(default_factory=dict)
     parser_version: str = PARSER_VERSION
 
+    # --- ruta INVÍAS (vacíos en el IDU y en el genérico) -----------------------
+    # Los APUs de referencia parseados de las hojas del libro. Llevan DINERO (costo
+    # directo, tarifas, jornales): nunca viajan en la previa ni a la IA; el servicio
+    # los guarda en `referencia_apu` al crear la corrida confirmada.
+    referencias: list = field(default_factory=list)
+    # {clave, objeto, region} del pliego, para `referencia_fuente`.
+    fuente_referencia: dict = field(default_factory=dict)
+
 
 # Encabezados de las columnas de oferta y corrección del proponente. NO se leen: en el
 # presupuesto oficial vienen en cero, y no hay un caso real medido que diga qué hacer

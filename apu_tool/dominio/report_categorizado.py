@@ -22,7 +22,8 @@ from apu_tool.nucleo.models import AssembledApu, MatchStatus
 from apu_tool.dominio.report import (_MONEY, _PCT, _REND, _STATUS_LABEL, _TOTAL_FILL,
                                      _WARN_FILL, _ALERT_FILL, _autosize, _style_header,
                                      _build_desviaciones, _sin_columna_aparte,
-                                     hay_columna_sin_aiu, rotulo_base_contractual)
+                                     hay_columna_sin_aiu, nota_aiu_incluido,
+                                     rotulo_base_contractual, rotulo_con_aiu)
 from apu_tool.dominio.alertas import alertas_costeo, filas_alertadas, motivo_alerta
 
 
@@ -189,7 +190,7 @@ def escribir_hoja_capitulos(ws, apus: list[AssembledApu]) -> None:
     ws.cell(row=r, column=2).font = Font(bold=True)
     anchos = [10, 42, 12, 10, 10, 18, 20, 16, 16, 10, 11, 12, 12]
     if not hay_columna_sin_aiu(apus):
-        _sin_columna_aparte(ws, (7,), anchos, ("Contractual",))
+        _sin_columna_aparte(ws, (7,), anchos, ("Contractual",), nota_aiu_incluido(apus))
     _autosize(ws, dict(enumerate(anchos, start=1)))
 
 
@@ -243,8 +244,10 @@ def _build_detalle(ws, grupos: dict[str, list[AssembledApu]]) -> None:
             cell.font = Font(bold=True)
         ws.cell(row=r, column=2).font = Font(bold=True)
     anchos = [9, 46, 6, 12, 16, 20, 14, 14, 10, 18, 20, 16, 16, 12]
-    if not hay_columna_sin_aiu([a for filas in grupos.values() for a in filas]):
-        _sin_columna_aparte(ws, (6, 11), anchos, ("P. Contractual", "Total Contractual"))
+    todas = [a for filas in grupos.values() for a in filas]
+    if not hay_columna_sin_aiu(todas):
+        _sin_columna_aparte(ws, (6, 11), anchos, ("P. Contractual", "Total Contractual"),
+                            nota_aiu_incluido(todas))
     _autosize(ws, dict(enumerate(anchos, start=1)))
 
 

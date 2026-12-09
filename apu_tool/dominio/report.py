@@ -17,7 +17,8 @@ import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from apu_tool.dominio.alertas import alertas_costeo, filas_alertadas, motivo_alerta
+from apu_tool.dominio.alertas import (alertas_costeo, filas_alertadas, motivo_alerta,
+                                      texto_aiu_incluido)
 from apu_tool.nucleo.models import AssembledApu, MatchStatus
 
 _MONEY = '#,##0'
@@ -67,11 +68,13 @@ def es_contractual_con_aiu(apus: list[AssembledApu]) -> bool:
 
 def rotulo_base_contractual(apus: list[AssembledApu]) -> str | None:
     """Texto de la fila «Precio contractual» de la INFO. None si la base no se conoce
-    (corrida plana: ningún ítem trae básico > 0). ÚNICA fuente de los dos textos."""
+    (corrida plana: ningún ítem trae básico > 0). ÚNICA fuente de los textos. Si hay
+    filas que ya traen AIU (Rutinario del INVÍAS), lo dice."""
     if not any(a.item.precio_contractual_sin_aiu > 0 for a in apus):
         return None
-    return ("Valor unitario CON AIU (corrida anterior al cambio)"
+    base = ("Valor unitario CON AIU (corrida anterior al cambio)"
             if es_contractual_con_aiu(apus) else "Valor unitario BÁSICO (sin AIU)")
+    return base + nota_aiu_incluido(apus)
 
 
 def hay_columna_sin_aiu(apus: list[AssembledApu]) -> bool:
@@ -86,10 +89,29 @@ def hay_columna_sin_aiu(apus: list[AssembledApu]) -> bool:
         or es_contractual_con_aiu(apus))
 
 
+def filas_con_aiu_incluido(apus: list[AssembledApu]) -> list[AssembledApu]:
+    """Filas cuyo contractual YA trae AIU (`aiu_incluido_pct > 0`: el Rutinario del
+    INVÍAS). ÚNICA regla del AIU mezclado. No reabre la columna aparte
+    (`hay_columna_sin_aiu` sigue igual): la excepción se rotula."""
+    return [a for a in apus if a.item.aiu_incluido_pct > 0]
+
+
+def nota_aiu_incluido(apus: list[AssembledApu]) -> str:
+    """« — incluye N fila(s) con AIU, ver ALERTAS», o vacío si no hay ninguna."""
+    n = len(filas_con_aiu_incluido(apus))
+    return f" — incluye {n} fila(s) con AIU, ver ALERTAS" if n else ""
+
+
+def rotulo_con_aiu(pct: float) -> str:
+    """« (con AIU 10 %)» para el nombre de un capítulo con filas con AIU; vacío si no."""
+    return f" ({texto_aiu_incluido(pct)})" if pct > 0 else ""
+
+
 def _sin_columna_aparte(ws, columnas: tuple[int, ...], anchos: list[int],
-                        rotulos: tuple[str, ...]) -> None:
-    """Corrida IDU nueva: quita las columnas «sin AIU» (1-based) ya escritas y le
-    agrega «(sin AIU)» al rótulo del contractual que queda.
+                        rotulos: tuple[str, ...], nota: str = "") -> None:
+    """Corrida IDU/INVÍAS nueva: quita las columnas «sin AIU» (1-based) ya escritas y
+    le agrega «(sin AIU)» —y la `nota` del AIU mezclado, si la hay— al rótulo del
+    contractual que queda.
 
     `delete_cols` corre los valores Y los estilos de las celdas, así que los formatos
     y rellenos que se pusieron por índice siguen en su lugar. Los anchos no se corren
@@ -100,7 +122,7 @@ def _sin_columna_aparte(ws, columnas: tuple[int, ...], anchos: list[int],
         del anchos[col - 1]
     for celda in ws[1]:
         if celda.value in rotulos:
-            celda.value = f"{celda.value} (sin AIU)"
+            celda.value = f"{celda.value} (sin AIU){nota}"
 
 
 def _build_resumen(ws, apus: list[AssembledApu]) -> None:
@@ -169,7 +191,8 @@ def _build_resumen(ws, apus: list[AssembledApu]) -> None:
 
     anchos = [8, 50, 6, 12, 16, 20, 14, 14, 10, 18, 20, 16, 16, 12, 10, 10]
     if not hay_columna_sin_aiu(apus):
-        _sin_columna_aparte(ws, (6, 11), anchos, ("P. Contractual", "Total Contractual"))
+        _sin_columna_aparte(ws, (6, 11), anchos, ("P. Contractual", "Total Contractual"),
+                            nota_aiu_incluido(apus))
     _autosize(ws, dict(enumerate(anchos, start=1)))
 
 

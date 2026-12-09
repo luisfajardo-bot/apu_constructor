@@ -27,7 +27,7 @@ from apu_tool.dominio.assemble import Assembler, ApuAdvisor
 from apu_tool.dominio.matching import Matcher
 from apu_tool.dominio.presupuesto import LecturaPresupuesto
 from apu_tool.dominio.pricing import PricingEngine
-from apu_tool.dominio.report import write_report
+from apu_tool.dominio.report import filas_con_aiu_incluido, write_report
 from apu_tool.dominio import transporte
 from apu_tool.dominio.report_categorizado import resumen_por_capitulo
 from apu_tool.dominio.revision import IANoDisponible, Revisor, revisar
@@ -908,6 +908,10 @@ def vista_corrida(alm: Almacen, corrida_id: int) -> Optional[dict]:
         # no suma dinero. `[]` cuando la corrida no tiene capítulos.
         "capitulos": (resumen_por_capitulo(ensambles)
                       if any(e.item.capitulo_codigo for e in ensambles) else []),
+        # AIU mezclado (Rutinario del INVÍAS): cuántas filas traen el contractual CON
+        # AIU, y el rótulo del total que pinta la web (el frontend no lo decide).
+        "aiu_incluido": len(filas_con_aiu_incluido(ensambles)),
+        "rotulo_contractual": _rotulo_contractual(ensambles),
         # De dónde salió el presupuesto. None en corridas anteriores a la ruta IDU:
         # la pantalla lo muestra como "sin clasificación por capítulo".
         "origen": meta.origen,
@@ -919,6 +923,13 @@ def vista_corrida(alm: Almacen, corrida_id: int) -> Optional[dict]:
         # porque la página de corrida pide esta vista y no /status.
         "ia_disponible": config.ai_available(),
     }
+
+
+def _rotulo_contractual(ensambles: list[AssembledApu]) -> str:
+    """«Contractual», o «Contractual (incluye N fila(s) con AIU)» si alguna fila ya
+    trae AIU. Una sola regla: `report.filas_con_aiu_incluido`."""
+    n = len(filas_con_aiu_incluido(ensambles))
+    return f"Contractual (incluye {n} fila(s) con AIU)" if n else "Contractual"
 
 
 def detalle_item(alm: Almacen, corrida_id: int, seq: int) -> Optional[dict]:

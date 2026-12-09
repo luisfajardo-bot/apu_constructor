@@ -102,6 +102,14 @@ def nota_aiu_incluido(apus: list[AssembledApu]) -> str:
     return f" — incluye {n} fila(s) con AIU, ver ALERTAS" if n else ""
 
 
+def rotulo_contractual(n_con_aiu: int, sin_aiu: bool = False) -> str:
+    """Rótulo del contractual en pantalla. ÚNICA fuente: la previa y la vista de la corrida
+    dicen lo mismo. `sin_aiu` es el rótulo de la previa cuando ninguna fila trae AIU."""
+    if n_con_aiu:
+        return f"Contractual (incluye {n_con_aiu} fila(s) con AIU)"
+    return "Contractual (sin AIU)" if sin_aiu else "Contractual"
+
+
 def rotulo_con_aiu(pct: float) -> str:
     """« (con AIU 10 %)» para el nombre de un capítulo con filas con AIU; vacío si no."""
     return f" ({texto_aiu_incluido(pct)})" if pct > 0 else ""

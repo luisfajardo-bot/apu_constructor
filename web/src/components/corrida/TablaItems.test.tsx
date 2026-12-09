@@ -31,6 +31,7 @@ vi.mock("@/api/corridas", () => ({
     totales: { contractual: 0, costo: 0, margen: 0, margen_pct: 0, n_items: 0, n_revision: 0 },
     igualadas: [0], rechazadas: [],
   })),
+  getReferencia: vi.fn(async () => { throw new Error("sin referencia"); }),
   quitarCostoManual: vi.fn(async () => ({
     id: 1, archivo: "x", estado: "en_revision", modo: "activa", items: [], duracion_ms: null,
     totales: { contractual: 0, costo: 0, margen: 0, margen_pct: 0, n_items: 0, n_revision: 0 },
@@ -156,8 +157,9 @@ test("muestra el código de licitación (Ítem) junto al APU", async () => {
   expect(screen.getByText("111")).toBeTruthy();
 });
 
-function TablaConControl({ items, readOnly, puedeEditar, planAMedias }: {
+function TablaConControl({ items, readOnly, puedeEditar, planAMedias, conReferencia }: {
   items: typeof ITEM[]; readOnly?: boolean; puedeEditar?: boolean; planAMedias?: boolean;
+  conReferencia?: boolean;
 }) {
   const control = useCorridaTabla(items);
   return (
@@ -169,9 +171,37 @@ function TablaConControl({ items, readOnly, puedeEditar, planAMedias }: {
       readOnly={readOnly}
       puedeEditar={puedeEditar}
       planAMedias={planAMedias}
+      conReferencia={conReferencia}
     />
   );
 }
+
+async function expandirYContarReferencia(
+  items: object[], conReferencia: boolean,
+): Promise<number> {
+  const { getItem, getReferencia } = await import("@/api/corridas");
+  vi.mocked(getReferencia).mockClear();
+  render(<TablaConControl items={items as typeof ITEM[]} conReferencia={conReferencia} />);
+  fireEvent.click(screen.getByLabelText("Expandir fila"));
+  await waitFor(() => expect(vi.mocked(getItem)).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 20));
+  return vi.mocked(getReferencia).mock.calls.length;
+}
+
+test("el panel APU INVÍAS no pide la referencia si la corrida no la trae", async () => {
+  expect(await expandirYContarReferencia(
+    [{ ...ITEM, item_pago_original: "1.1" }], false)).toBe(0);
+});
+
+test("el panel APU INVÍAS no pide la referencia si la fila no tiene ítem de pago original", async () => {
+  expect(await expandirYContarReferencia(
+    [{ ...ITEM, item_pago_original: "" }], true)).toBe(0);
+});
+
+test("el panel APU INVÍAS pide la referencia con corrida con referencia y ítem original", async () => {
+  expect(await expandirYContarReferencia(
+    [{ ...ITEM, item_pago_original: "1.1" }], true)).toBe(1);
+});
 
 function itemsCuatro() {
   return [

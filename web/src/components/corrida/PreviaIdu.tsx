@@ -115,7 +115,9 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
                 <th scope="col" className="p-1 text-left">Capítulo</th>
                 <th scope="col" className="p-1 text-left">Nombre</th>
                 <th scope="col" className="p-1 text-right">Actividades</th>
-                <th scope="col" className="p-1 text-right">Contractual (sin AIU)</th>
+                <th scope="col" className="p-1 text-right">
+                  {previa.rotulo_contractual ?? "Contractual (sin AIU)"}
+                </th>
               </tr>
             </thead>
             <tbody>

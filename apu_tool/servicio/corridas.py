@@ -27,7 +27,7 @@ from apu_tool.dominio.assemble import Assembler, ApuAdvisor
 from apu_tool.dominio.matching import Matcher
 from apu_tool.dominio.presupuesto import LecturaPresupuesto
 from apu_tool.dominio.pricing import PricingEngine
-from apu_tool.dominio.report import filas_con_aiu_incluido, write_report
+from apu_tool.dominio.report import filas_con_aiu_incluido, rotulo_contractual, write_report
 from apu_tool.dominio import transporte
 from apu_tool.dominio.report_categorizado import SIN_SUBCAPITULO, resumen_por_capitulo
 from apu_tool.dominio.revision import IANoDisponible, Revisor, revisar
@@ -225,7 +225,7 @@ def _rotulo_previa(lectura: LecturaPresupuesto) -> str:
     AIU (el Rutinario del INVÍAS). Misma condición que `report.filas_con_aiu_incluido`,
     sobre `LicitacionItem` porque acá no hay `AssembledApu`."""
     n = sum(1 for it in lectura.items if it.aiu_incluido_pct > 0)
-    return "Contractual (sin AIU)" + (f" — incluye {n} fila(s) con AIU" if n else "")
+    return rotulo_contractual(n, sin_aiu=True)
 
 
 def origen_de(entidad: EntidadOrigen, lectura: LecturaPresupuesto,
@@ -959,8 +959,7 @@ def vista_corrida(alm: Almacen, corrida_id: int) -> Optional[dict]:
 def _rotulo_contractual(ensambles: list[AssembledApu]) -> str:
     """«Contractual», o «Contractual (incluye N fila(s) con AIU)» si alguna fila ya
     trae AIU. Una sola regla: `report.filas_con_aiu_incluido`."""
-    n = len(filas_con_aiu_incluido(ensambles))
-    return f"Contractual (incluye {n} fila(s) con AIU)" if n else "Contractual"
+    return rotulo_contractual(len(filas_con_aiu_incluido(ensambles)))
 
 
 def detalle_item(alm: Almacen, corrida_id: int, seq: int) -> Optional[dict]:

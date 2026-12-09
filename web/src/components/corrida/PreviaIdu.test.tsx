@@ -180,14 +180,21 @@ const INVIAS: PreviaPresupuesto = {
     cierre: [{ rotulo: "VALOR TOTAL  = MR + G + H + I", valor: 999000000 }],
   },
   referencias: 3,
-  rotulo_contractual: "Contractual (sin AIU) — incluye 1 fila(s) con AIU",
+  rotulo_contractual: "Contractual (incluye 1 fila(s) con AIU)",
 };
 
 describe("PreviaIdu · INVÍAS", () => {
   it("rotula el contractual como lo manda el servidor", () => {
     render(<PreviaIdu {...props(INVIAS)} />);
     expect(screen.getByText(
-      "Contractual (sin AIU) — incluye 1 fila(s) con AIU $10.329.777.947")).toBeTruthy();
+      "Contractual (incluye 1 fila(s) con AIU) $10.329.777.947")).toBeTruthy();
+  });
+
+  it("la columna de la tabla de capítulos usa el mismo rótulo, no «sin AIU»", () => {
+    render(<PreviaIdu {...props(INVIAS)} />);
+    expect(screen.getByRole("columnheader",
+      { name: "Contractual (incluye 1 fila(s) con AIU)" })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Contractual (sin AIU)" })).toBeNull();
   });
 
   it("marca el capítulo con AIU y lista sus subcapítulos", () => {

@@ -193,7 +193,7 @@ def test_previsualizar_invias_trae_subcapitulos_aiu_y_referencias(tmp_path):
     assert prev["totales"]["contractual"] == 10334913197
     assert prev["referencias"] == 3
     assert prev["rotulo_contractual"] == (
-        "Contractual (sin AIU) — incluye 1 fila(s) con AIU")
+        "Contractual (incluye 1 fila(s) con AIU)")
     # Solo el conteo: las referencias (con dinero) no viajan en la previa.
     assert "componentes_ref" not in json.dumps(prev)
 

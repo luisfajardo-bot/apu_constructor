@@ -106,14 +106,28 @@ describe("CorridasInicio · entidad", () => {
   it("con otra entidad el flujo de siempre no se toca", async () => {
     pintar();
     fireEvent.change(await screen.findByLabelText(/entidad o fuente/i),
-                     { target: { value: "INVIAS" } });
+                     { target: { value: "METRO_BOGOTA" } });
     fireEvent.change(await screen.findByLabelText(/^carpeta/i), { target: { value: "1" } });
     const input = screen.getByLabelText(/archivo de licitación/i) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(["x"], "plana.xlsx")] } });
     fireEvent.click(screen.getByRole("button", { name: /^armar$/i }));
     await waitFor(() => expect(crear).toHaveBeenCalledTimes(1));
     expect(previsualizar).not.toHaveBeenCalled();
-    expect((crear.mock.calls[0][0] as FormData).get("entidad")).toBe("INVIAS");
+    expect((crear.mock.calls[0][0] as FormData).get("entidad")).toBe("METRO_BOGOTA");
+  });
+
+  it("con INVÍAS también previsualiza antes de crear", async () => {
+    pintar();
+    fireEvent.change(await screen.findByLabelText(/entidad o fuente/i),
+                     { target: { value: "INVIAS" } });
+    fireEvent.change(await screen.findByLabelText(/^carpeta/i), { target: { value: "1" } });
+    const input = screen.getByLabelText(/archivo de licitación/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(["x"], "l.xlsx")] } });
+    expect(screen.getByText(/hoja PO de la licitación/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /previsualizar/i }));
+    await waitFor(() => expect(previsualizar).toHaveBeenCalledTimes(1));
+    expect(crear).not.toHaveBeenCalled();
+    expect((previsualizar.mock.calls[0][0] as FormData).get("entidad")).toBe("INVIAS");
   });
 
   it("sin carpeta avisa en vez de dejar el botón muerto", async () => {

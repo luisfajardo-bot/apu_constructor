@@ -6,7 +6,7 @@ import { crearCorrida, crearSample, corridaEnCurso, previsualizarCorrida }
 import { listarCarpetas, crearCarpeta } from "@/api/carpetas";
 import { listarListas } from "@/api/listas";
 import PreviaIdu from "@/components/corrida/PreviaIdu";
-import { ENTIDADES, LISTA_PRINCIPAL_ID, type CarpetaNodo, type Entidad,
+import { ENTIDADES, LISTA_PRINCIPAL_ID, requierePrevia, type CarpetaNodo, type Entidad,
   type ListaPrecios, type PreviaPresupuesto } from "@/lib/tipos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +30,9 @@ export default function CorridasInicio() {
   // al aprobar. Sin borrador que expirar, y sin corrida a medio crear si cierran la
   // pestaña. Por eso "Cancelar" solo tiene que poner esto en null.
   const [previa, setPrevia] = useState<PreviaPresupuesto | null>(null);
-  const requiereConfirmacion = entidad === "IDU";
+  // Sale de la lista única de entidades (espejo de `entrada.requiere_confirmacion`).
+  const requiereConfirmacion = requierePrevia(entidad);
+  const ayudaEntidad = ENTIDADES.find((e) => e.valor === entidad)?.ayuda ?? "";
 
   // Carpetas
   const [carpetas, setCarpetas] = useState<CarpetaNodo[]>([]);
@@ -177,7 +179,7 @@ export default function CorridasInicio() {
                     "Error al crear la corrida");
       return;
     }
-    // Ruta IDU: primero se muestra lo que se detectó. No se crea nada todavía.
+    // Con previa (IDU, INVÍAS): primero se muestra lo que se detectó. No se crea nada todavía.
     if (enVuelo.current) return;
     enVuelo.current = true;
     setCargando(true);
@@ -224,11 +226,8 @@ export default function CorridasInicio() {
               <option key={e.valor} value={e.valor}>{e.etiqueta}</option>
             ))}
           </select>
-          {requiereConfirmacion && (
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              Se lee el Formulario 1 de Presupuesto Oficial y se confirma la estructura
-              antes de armar.
-            </p>
+          {ayudaEntidad && (
+            <p className="mt-0.5 text-[11px] text-muted-foreground">{ayudaEntidad}</p>
           )}
         </div>
 

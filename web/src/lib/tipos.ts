@@ -808,24 +808,43 @@ export interface AjusteProyecto {
 // ─── Ruta IDU (Formulario 1 de Presupuesto Oficial) ──────────────────────────
 
 /** De dónde salió el presupuesto. Espejo de `EntidadOrigen` del backend: valor
- *  estable, no texto libre. Solo IDU tiene lector especializado hoy; las demás usan
- *  el importador genérico a propósito. */
+ *  estable, no texto libre. IDU e INVÍAS tienen lector especializado; las demás usan
+ *  el importador genérico a propósito.
+ *
+ *  `previa` es espejo de `entrada.requiere_confirmacion` del backend: esas entidades
+ *  confirman la estructura antes de crear la corrida (y el servidor lo exige igual). */
 export const ENTIDADES = [
-  { valor: "NO_IDENTIFICADA", etiqueta: "No identificada" },
-  { valor: "IDU", etiqueta: "IDU" },
-  { valor: "METRO_BOGOTA", etiqueta: "Metro de Bogotá" },
-  { valor: "INVIAS", etiqueta: "INVÍAS" },
-  { valor: "OTRA_PUBLICA", etiqueta: "Otra entidad pública" },
-  { valor: "PRIVADA", etiqueta: "Cliente privado" },
+  { valor: "NO_IDENTIFICADA", etiqueta: "No identificada", previa: false, ayuda: "" },
+  { valor: "IDU", etiqueta: "IDU", previa: true,
+    ayuda: "Se lee el Formulario 1 de Presupuesto Oficial y se confirma la estructura "
+      + "antes de armar." },
+  { valor: "METRO_BOGOTA", etiqueta: "Metro de Bogotá", previa: false, ayuda: "" },
+  { valor: "INVIAS", etiqueta: "INVÍAS", previa: true,
+    ayuda: "Se lee la hoja PO de la licitación con sus APUs y se confirma la estructura "
+      + "antes de armar." },
+  { valor: "OTRA_PUBLICA", etiqueta: "Otra entidad pública", previa: false, ayuda: "" },
+  { valor: "PRIVADA", etiqueta: "Cliente privado", previa: false, ayuda: "" },
 ] as const;
 
 export type Entidad = (typeof ENTIDADES)[number]["valor"];
+
+/** ¿Esta entidad pasa por la previsualización antes de crear la corrida? */
+export function requierePrevia(e: Entidad): boolean {
+  return ENTIDADES.find((x) => x.valor === e)?.previa ?? false;
+}
 
 export interface AdvertenciaPresupuesto {
   tipo: string;
   /** Fila del Excel, 1-based. 0 = no aplica a una fila puntual. */
   fila: number;
   detalle: string;
+}
+
+export interface SubcapituloPrevia {
+  codigo: string;
+  nombre: string;
+  actividades: number;
+  contractual: number;
 }
 
 export interface CapituloPrevia {
@@ -836,6 +855,25 @@ export interface CapituloPrevia {
   actividades: number;
   /** Contractual SIN AIU: desde el lector idu-f1/2 es el único que hay. */
   contractual: number;
+  /** INVÍAS: `[]` si el capítulo no tiene subtítulos. Ausente en respuestas viejas. */
+  subcapitulos?: SubcapituloPrevia[];
+  /** > 0 si alguna actividad del capítulo ya trae AIU (el Rutinario del INVÍAS). */
+  con_aiu_pct?: number;
+}
+
+/** Un renglón del Excel citado tal cual en la verificación (valores con AIU/IVA). */
+export interface RenglonCierre {
+  rotulo: string;
+  valor: number;
+}
+
+/** INVÍAS: la línea básica de un capítulo contra la suma de sus actividades. */
+export interface CapituloConciliado {
+  codigo: string;
+  nombre: string;
+  basico: number | null;
+  suma_po: number;
+  posteriores: RenglonCierre[];
 }
 
 /** Lo que se detectó en el archivo, ANTES de crear nada. */
@@ -856,6 +894,10 @@ export interface PreviaPresupuesto {
     contractual?: number;
     diferencia?: number;
     subtotales_ok?: boolean;
+    /** INVÍAS: líneas básicas por capítulo, subtotal de obras y cierre del Excel. */
+    capitulos?: CapituloConciliado[];
+    subtotal_obras?: number | null;
+    cierre?: RenglonCierre[];
   };
   errores: string[];
   advertencias: AdvertenciaPresupuesto[];
@@ -864,6 +906,10 @@ export interface PreviaPresupuesto {
   /** Lo decide el SERVIDOR. El botón solo obedece; `POST /corridas` lo revalida. */
   puede_aprobar: boolean;
   requiere_confirmacion: boolean;
+  /** Cuántos APUs de referencia trae el archivo (INVÍAS). Solo el conteo. */
+  referencias?: number;
+  /** Rótulo del total, decidido por el servidor (nota del AIU mezclado incluida). */
+  rotulo_contractual?: string;
 }
 
 /** Una fila del resumen por capítulo de una corrida ya armada. Lo calcula el backend

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { cop } from "@/lib/moneda";
+import { conAiu, cop } from "@/lib/moneda";
 import type { PreviaPresupuesto } from "@/lib/tipos";
 
 interface Props {
@@ -13,7 +13,9 @@ interface Props {
 
 const n = (x: number) => x.toLocaleString("es-CO");
 
-/** Lo que se detectó en el archivo, antes de crear nada.
+/** Lo que se detectó en el archivo, antes de crear nada. Pinta lo que mande cualquier
+ *  lector (IDU, INVÍAS): subcapítulos, referencias y la verificación del cierre solo
+ *  aparecen si el servidor los manda.
  *
  *  No hay corrida todavía y no hay borrador en el servidor: el archivo sigue en el
  *  <input> del formulario y se reenvía al aprobar. Por eso "Cancelar" no tiene que
@@ -44,8 +46,14 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
         actividades. Filas ignoradas: {n(previa.filas_ignoradas)}.
       </p>
       <p className="mt-1 text-xs">
-        Contractual (sin AIU) {cop(previa.totales.contractual)}
+        {previa.rotulo_contractual ?? "Contractual (sin AIU)"}{" "}
+        {cop(previa.totales.contractual)}
       </p>
+      {(previa.referencias ?? 0) > 0 && (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          APUs de referencia en el archivo: {n(previa.referencias ?? 0)}
+        </p>
+      )}
       <p
         className={
           "mt-1 text-[11px] " +
@@ -112,12 +120,23 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
             </thead>
             <tbody>
               {previa.capitulos.map((c) => (
-                <tr key={c.codigo || c.nombre} className="border-t">
-                  <td className="p-1">{c.codigo}</td>
-                  <td className="p-1">{c.nombre}</td>
-                  <td className="p-1 text-right">{n(c.actividades)}</td>
-                  <td className="p-1 text-right tabular-nums">{cop(c.contractual)}</td>
-                </tr>
+                <Fragment key={c.codigo || c.nombre}>
+                  <tr className="border-t">
+                    <td className="p-1">{c.codigo}</td>
+                    <td className="p-1">{c.nombre}{conAiu(c.con_aiu_pct)}</td>
+                    <td className="p-1 text-right">{n(c.actividades)}</td>
+                    <td className="p-1 text-right tabular-nums">{cop(c.contractual)}</td>
+                  </tr>
+                  {(c.subcapitulos ?? []).map((s) => (
+                    <tr key={`${c.codigo}-${s.codigo || s.nombre}`}
+                        className="text-muted-foreground">
+                      <td className="p-1 pl-4">{s.codigo}</td>
+                      <td className="p-1 pl-4">{s.nombre}</td>
+                      <td className="p-1 text-right">{n(s.actividades)}</td>
+                      <td className="p-1 text-right tabular-nums">{cop(s.contractual)}</td>
+                    </tr>
+                  ))}
+                </Fragment>
               ))}
             </tbody>
             <tfoot>
@@ -129,6 +148,50 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
                 </td>
               </tr>
             </tfoot>
+          </table>
+        </div>
+      )}
+
+      {(previa.conciliacion.capitulos?.length ?? 0) > 0 && (
+        <div className="mt-3 max-h-72 overflow-auto">
+          <table className="w-full border-collapse text-[11px]">
+            <caption className="sr-only">
+              Verificación de las líneas básicas y del cierre contra el Excel
+            </caption>
+            <thead className="sticky top-0 bg-card">
+              <tr>
+                <th scope="col" className="p-1 text-left">Renglón del Excel</th>
+                <th scope="col" className="p-1 text-right">Excel</th>
+                <th scope="col" className="p-1 text-right">Suma de la PO</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(previa.conciliacion.capitulos ?? []).map((c) => (
+                <Fragment key={c.codigo}>
+                  <tr className="border-t">
+                    <td className="p-1">Básico {c.codigo} · {c.nombre}</td>
+                    <td className="p-1 text-right tabular-nums">
+                      {c.basico === null ? "—" : cop(c.basico)}
+                    </td>
+                    <td className="p-1 text-right tabular-nums">{cop(c.suma_po)}</td>
+                  </tr>
+                  {c.posteriores.map((p) => (
+                    <tr key={`${c.codigo}-${p.rotulo}`} className="text-muted-foreground">
+                      <td className="p-1 pl-4">{p.rotulo}</td>
+                      <td className="p-1 text-right tabular-nums">{cop(p.valor)}</td>
+                      <td className="p-1" />
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+              {(previa.conciliacion.cierre ?? []).map((r) => (
+                <tr key={r.rotulo} className="border-t font-medium">
+                  <td className="p-1">{r.rotulo}</td>
+                  <td className="p-1 text-right tabular-nums">{cop(r.valor)}</td>
+                  <td className="p-1" />
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       )}

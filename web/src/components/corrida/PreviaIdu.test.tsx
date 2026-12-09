@@ -147,3 +147,72 @@ describe("PreviaIdu", () => {
     expect(botonAprobar().disabled).toBe(true);
   });
 });
+
+const INVIAS: PreviaPresupuesto = {
+  ...BASE,
+  entidad: "INVIAS",
+  formato: "invias_po",
+  archivo: "l.xlsx",
+  hoja: "PO",
+  fila_encabezado: 19,
+  parser_version: "invias-po/1",
+  capitulos: [
+    { codigo: "1", nombre: "MANTENIMIENTO RUTINARIO", orden: 1, fila_origen: 16,
+      actividades: 1, contractual: 10142463806, subcapitulos: [], con_aiu_pct: 0.1 },
+    { codigo: "2", nombre: "MANTENIMIENTO PERIÓDICO", orden: 2, fila_origen: 25,
+      actividades: 2, contractual: 187314141, con_aiu_pct: 0,
+      subcapitulos: [
+        { codigo: "", nombre: "(sin subcapítulo)", actividades: 1, contractual: 184210776 },
+        { codigo: "2.1", nombre: "BASES, SUBBASES Y AFIRMADOS", actividades: 1,
+          contractual: 3103365 },
+      ] },
+  ],
+  actividades: 3,
+  totales: { contractual: 10329777947 },
+  conciliacion: {
+    contractual: 10329777947, subtotales_ok: true, diferencia: 0,
+    capitulos: [
+      { codigo: "1", nombre: "MANTENIMIENTO RUTINARIO", basico: 10142463806,
+        suma_po: 10142463806,
+        posteriores: [{ rotulo: "TOTAL MANTENIMIENTO RUTINARIO", valor: 12069531929 }] },
+    ],
+    subtotal_obras: 250176007,
+    cierre: [{ rotulo: "VALOR TOTAL  = MR + G + H + I", valor: 999000000 }],
+  },
+  referencias: 3,
+  rotulo_contractual: "Contractual (sin AIU) — incluye 1 fila(s) con AIU",
+};
+
+describe("PreviaIdu · INVÍAS", () => {
+  it("rotula el contractual como lo manda el servidor", () => {
+    render(<PreviaIdu {...props(INVIAS)} />);
+    expect(screen.getByText(
+      "Contractual (sin AIU) — incluye 1 fila(s) con AIU $10.329.777.947")).toBeTruthy();
+  });
+
+  it("marca el capítulo con AIU y lista sus subcapítulos", () => {
+    render(<PreviaIdu {...props(INVIAS)} />);
+    expect(screen.getByText("MANTENIMIENTO RUTINARIO (con AIU 10 %)")).toBeTruthy();
+    expect(screen.getByText("BASES, SUBBASES Y AFIRMADOS")).toBeTruthy();
+    expect(screen.getByText("$3.103.365")).toBeTruthy();
+  });
+
+  it("dice cuántos APUs de referencia trae el archivo", () => {
+    render(<PreviaIdu {...props(INVIAS)} />);
+    expect(screen.getByText("APUs de referencia en el archivo: 3")).toBeTruthy();
+  });
+
+  it("muestra las líneas básicas y el cierre hasta el valor total", () => {
+    render(<PreviaIdu {...props(INVIAS)} />);
+    const tabla = screen.getByRole("table", { name: /verificación/i });
+    expect(tabla.textContent).toContain("Básico 1 · MANTENIMIENTO RUTINARIO");
+    expect(tabla.textContent).toContain("TOTAL MANTENIMIENTO RUTINARIO");
+    expect(tabla.textContent).toContain("$999.000.000");
+  });
+
+  it("el IDU no muestra la tabla de verificación ni referencias", () => {
+    render(<PreviaIdu {...props(BASE)} />);
+    expect(screen.queryByRole("table", { name: /verificación/i })).toBeNull();
+    expect(screen.queryByText(/APUs de referencia/)).toBeNull();
+  });
+});

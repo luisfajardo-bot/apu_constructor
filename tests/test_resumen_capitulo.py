@@ -117,3 +117,44 @@ def test_un_apu_en_cero_deja_el_capitulo_incompleto():
     r = resumen_por_capitulo([en_cero])[0]
     assert r["sin_apu"] == 0
     assert r["completo"] is False
+
+# ------------------------------------------------ INVÍAS: dos niveles y AIU incluido
+from dataclasses import replace  # noqa: E402
+
+CLAVES_DE_SIEMPRE = ["codigo", "nombre", "orden", "actividades", "con_apu", "sin_apu",
+                     "contractual", "contractual_sin_aiu", "costo", "diferencia",
+                     "margen_pct", "cobertura", "cobertura_valor", "completo"]
+
+
+def _sub(item, cod, nom):
+    return replace(item, subcapitulo_codigo=cod, subcapitulo_nombre=nom)
+
+
+def test_idu_y_plano_quedan_igual_mas_dos_claves_vacias():
+    res = resumen_por_capitulo([_ens(_item("2", "PAVIMENTOS", 10, 100, 80), 60)])
+    assert list(res[0]) == CLAVES_DE_SIEMPRE + ["subcapitulos", "con_aiu_pct"]
+    assert res[0]["subcapitulos"] == []
+    assert res[0]["con_aiu_pct"] == 0.0
+
+
+def test_subcapitulos_con_las_mismas_metricas_del_capitulo():
+    a = _ens(_item("2", "PERIÓDICO", 10, 100, 100, item="2"), 60)
+    b = _ens(_sub(_item("2", "PERIÓDICO", 5, 200, 200, item="3"), "2.1", "BASES"), 0,
+             apu_codigo=None)
+    cap = resumen_por_capitulo([a, b])[0]
+    assert [(s["codigo"], s["nombre"], s["orden"]) for s in cap["subcapitulos"]] == [
+        ("", "(sin subcapítulo)", 1), ("2.1", "BASES", 2)]
+    sin, bases = cap["subcapitulos"]
+    assert list(bases) == ["codigo", "nombre", "orden"] + CLAVES_DE_SIEMPRE[3:]
+    assert (sin["contractual"], sin["costo"], sin["con_apu"]) == (1000, 600, 1)
+    assert (bases["contractual"], bases["sin_apu"], bases["completo"]) == (1000, 1, False)
+    # El capítulo es la suma de sus subcapítulos (la misma cuenta en los dos niveles).
+    assert cap["contractual"] == sin["contractual"] + bases["contractual"]
+
+
+def test_con_aiu_pct_es_el_maximo_de_sus_filas():
+    rut = _ens(replace(_item("1", "RUTINARIO", 41, 247377166, 0, item="1"),
+                       aiu_incluido_pct=0.1), 0, apu_codigo=None)
+    obra = _ens(_item("2", "PERIÓDICO", 10, 100, 100, item="2"), 60)
+    res = resumen_por_capitulo([rut, obra])
+    assert [c["con_aiu_pct"] for c in res] == [0.1, 0.0]

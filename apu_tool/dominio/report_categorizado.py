@@ -36,6 +36,7 @@ def agrupar_por_capitulo(apus: list[AssembledApu]) -> dict[str, list[AssembledAp
 
 
 SIN_CAPITULO = "(sin capítulo)"
+SIN_SUBCAPITULO = "(sin subcapítulo)"
 
 
 def _costeada(a: AssembledApu) -> bool:
@@ -48,12 +49,58 @@ def _costeada(a: AssembledApu) -> bool:
     return bool(a.apu_codigo) or a.costo_unitario > 0
 
 
-def resumen_por_capitulo(apus: list[AssembledApu]) -> list[dict]:
-    """Contractual, costo y cobertura por capítulo. LA fuente única de este cálculo.
+def _metricas(filas: list[AssembledApu]) -> dict:
+    """Las métricas de un grupo de filas. Las comparten capítulo y subcapítulo: es LA
+    misma cuenta en los dos niveles, no dos cuentas parecidas."""
+    contractual = sum(a.contractual_total for a in filas)
+    costo = sum(a.costo_total for a in filas)
+    costeadas = [a for a in filas if _costeada(a)]
+    return {
+        "actividades": len(filas),
+        "con_apu": len(costeadas),
+        "sin_apu": len(filas) - len(costeadas),
+        "contractual": contractual,
+        "contractual_sin_aiu": sum(a.contractual_total_sin_aiu for a in filas),
+        "costo": costo,
+        "diferencia": contractual - costo,
+        "margen_pct": ((contractual - costo) / contractual) if contractual else 0.0,
+        "cobertura": (len(costeadas) / len(filas)) if filas else 0.0,
+        # Ponderada por valor: un capítulo puede estar casi entero por conteo y a
+        # media máquina por plata, si lo que falta son las actividades caras.
+        # Medido en el archivo real: en PAVIMENTOS, 2 de 42 actividades son el 32 %
+        # del capítulo; en RED DE GAS, 2 de 8 son el 57 %. Sin esta métrica, "95 %
+        # costeado" puede significar que falta la mitad del dinero.
+        "cobertura_valor": (sum(a.contractual_total for a in costeadas) / contractual
+                            if contractual else 0.0),
+        "completo": (len(costeadas) == len(filas)
+                     and not any(alertas_costeo(a) for a in filas)),
+    }
 
-    La consumen la API (`vista_corrida["capitulos"]`), la web (que solo pinta) y las dos
-    hojas de Excel. Es deliberado: tener la misma suma en tres lados es cómo se llega a
-    tres números distintos para la misma corrida en la misma pantalla.
+
+def _subcapitulos(filas: list[AssembledApu]) -> list[dict]:
+    """Los subcapítulos de un capítulo, en orden de aparición. `[]` si no tiene
+    subtítulos (IDU, plano, o un capítulo INVÍAS sin subtítulos). Las filas antes del
+    primer subtítulo van en «(sin subcapítulo)»."""
+    if not any(a.item.subcapitulo_codigo for a in filas):
+        return []
+    grupos: dict[str, list[AssembledApu]] = {}
+    for a in filas:
+        grupos.setdefault(a.item.subcapitulo_codigo, []).append(a)
+    return [{"codigo": cod,
+             "nombre": (g[0].item.subcapitulo_nombre or SIN_SUBCAPITULO) if cod
+                       else SIN_SUBCAPITULO,
+             "orden": orden, **_metricas(g)}
+            for orden, (cod, g) in enumerate(grupos.items(), start=1)]
+
+
+def resumen_por_capitulo(apus: list[AssembledApu]) -> list[dict]:
+    """Contractual, costo y cobertura por capítulo y subcapítulo. LA fuente única de
+    este cálculo.
+
+    La consumen la API (`vista_corrida["capitulos"]`), la web (que solo pinta), el chat
+    de consulta y las dos hojas de Excel. Es deliberado: tener la misma suma en tres
+    lados es cómo se llega a tres números distintos para la misma corrida en la misma
+    pantalla.
 
     Redondeo: suma `contractual_total` y `costo_total`, que YA pasaron por
     `mul_redondeado`. No redondea dos veces ni vuelve a multiplicar.
@@ -61,6 +108,10 @@ def resumen_por_capitulo(apus: list[AssembledApu]) -> list[dict]:
     Las actividades sin APU no se esconden: cuentan en `sin_apu`, bajan la cobertura y
     dejan el capítulo en `completo: false`, que es lo que la web usa para mostrar el
     margen como parcial en vez de como cifra definitiva.
+
+    `subcapitulos` es `[]` y `con_aiu_pct` 0 en una corrida IDU o plana: el resto del
+    diccionario es el de siempre. `con_aiu_pct` > 0 dice que el contractual del
+    capítulo incluye filas que YA traen AIU (el Rutinario del INVÍAS).
     """
     grupos: dict[str, list[AssembledApu]] = {}
     nombres: dict[str, str] = {}
@@ -70,35 +121,11 @@ def resumen_por_capitulo(apus: list[AssembledApu]) -> list[dict]:
                            else SIN_CAPITULO)
         grupos.setdefault(cod, []).append(a)
 
-    salida: list[dict] = []
-    for orden, (cod, filas) in enumerate(grupos.items(), start=1):
-        contractual = sum(a.contractual_total for a in filas)
-        costo = sum(a.costo_total for a in filas)
-        costeadas = [a for a in filas if _costeada(a)]
-        salida.append({
-            "codigo": cod,
-            "nombre": nombres[cod],
-            "orden": orden,
-            "actividades": len(filas),
-            "con_apu": len(costeadas),
-            "sin_apu": len(filas) - len(costeadas),
-            "contractual": contractual,
-            "contractual_sin_aiu": sum(a.contractual_total_sin_aiu for a in filas),
-            "costo": costo,
-            "diferencia": contractual - costo,
-            "margen_pct": ((contractual - costo) / contractual) if contractual else 0.0,
-            "cobertura": (len(costeadas) / len(filas)) if filas else 0.0,
-            # Ponderada por valor: un capítulo puede estar casi entero por conteo y a
-            # media máquina por plata, si lo que falta son las actividades caras.
-            # Medido en el archivo real: en PAVIMENTOS, 2 de 42 actividades son el 32 %
-            # del capítulo; en RED DE GAS, 2 de 8 son el 57 %. Sin esta métrica, "95 %
-            # costeado" puede significar que falta la mitad del dinero.
-            "cobertura_valor": (sum(a.contractual_total for a in costeadas) / contractual
-                                if contractual else 0.0),
-            "completo": (len(costeadas) == len(filas)
-                         and not any(alertas_costeo(a) for a in filas)),
-        })
-    return salida
+    return [{"codigo": cod, "nombre": nombres[cod], "orden": orden,
+             **_metricas(filas),
+             "subcapitulos": _subcapitulos(filas),
+             "con_aiu_pct": max((a.item.aiu_incluido_pct for a in filas), default=0.0)}
+            for orden, (cod, filas) in enumerate(grupos.items(), start=1)]
 
 
 HOJA_CAPITULOS = "RESUMEN POR CAPÍTULO"

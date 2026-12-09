@@ -77,7 +77,10 @@ const REVISABLE = new Set(["review", "new", "REVIEW", "NEW"]);
 /** Cómo se nombra la fila: en INVÍAS (corrida con referencias) el ítem de pago, porque
  *  `item` es el consecutivo de la PO; en IDU `item` ya es el ítem de pago. */
 export function etiquetaItem(it: ItemCuadro, conReferencia: boolean): string {
-  return conReferencia && it.item_pago_original ? it.item_pago_original : it.item;
+  // INVÍAS: `item` es el consecutivo de la PO, no un ítem de pago. Una fila sin ítem de
+  // pago en el pliego (el Rutinario) se nombra por su consecutivo marcado con #.
+  if (!conReferencia) return it.item;
+  return it.item_pago_original || `#${it.item}`;
 }
 
 const textoSub = (it: ItemCuadro) =>
@@ -599,10 +602,14 @@ export default function TablaItems({
                     {it.cantidad.toLocaleString("es-CO")}
                   </TableCell>
                   <TableCell className="text-xs font-mono">
-                    {etiquetaItem(it, conReferencia)}
-                    {conReferencia && it.item_pago_original && (
-                      <span className="ml-1 text-[10px] text-muted-foreground">#{it.item}</span>
-                    )}
+                    {conReferencia ? (
+                      <>
+                        {it.item_pago_original || (
+                          <span className="text-muted-foreground">sin ítem</span>
+                        )}
+                        <span className="ml-1 text-[10px] text-muted-foreground">#{it.item}</span>
+                      </>
+                    ) : it.item}
                   </TableCell>
                   {hayCapitulo && (
                     <TableCell className="text-[11px]">

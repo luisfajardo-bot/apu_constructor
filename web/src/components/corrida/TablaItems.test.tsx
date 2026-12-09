@@ -1024,6 +1024,14 @@ test("INVÍAS: la columna muestra el ítem de pago y el consecutivo en tenue", (
   expect(screen.getByLabelText("Marcar ítem 232.1.1")).toBeTruthy();
 });
 
+test("INVÍAS: una fila sin ítem de pago (el Rutinario) no muestra el consecutivo como ítem", () => {
+  render(<TablaConControl conReferencia items={[
+    { ...ITEM, seq: 0, item: "1", item_pago_original: "", descripcion: "Rutinario" }]} />);
+  expect(screen.getByText("sin ítem")).toBeTruthy();
+  expect(screen.getByText("#1")).toBeTruthy();
+  expect(screen.getByLabelText("Marcar ítem #1")).toBeTruthy();
+});
+
 test("IDU: la columna sigue mostrando el ítem, no el texto crudo", () => {
   render(<TablaConControl items={[{ ...ITEM, item: "2.001", item_pago_original: "2,001-N" }]} />);
   expect(screen.getByText("2.001")).toBeTruthy();

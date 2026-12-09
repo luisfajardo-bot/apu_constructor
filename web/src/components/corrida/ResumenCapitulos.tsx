@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { conAiu, cop, pct } from "@/lib/moneda";
+import { cop, pct } from "@/lib/moneda";
 import type { CapituloCorrida, SubcapituloCorrida, Totales } from "@/lib/tipos";
 
 const n = (x: number) => x.toLocaleString("es-CO");
@@ -102,7 +102,7 @@ export default function ResumenCapitulos(
                           {abierto ? "▾" : "▸"}
                         </button>
                       )}
-                      {c.nombre}{conAiu(c.con_aiu_pct)}
+                      {c.nombre}
                     </td>
                     <Metricas c={c} />
                   </tr>

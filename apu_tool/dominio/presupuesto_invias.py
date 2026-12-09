@@ -12,8 +12,8 @@ Medido sobre LP-DEO-SGI-062-2026 y LP-DEO-SGI-064-2026 (66 actividades, 8 capít
 - El encabezado se REPITE en cada capítulo: es la estructura, no un error.
 - El valor unitario de la PO trae AIU (30 %). El contractual es el TOTAL COSTO DIRECTO
   de la hoja de APU del ítem, redondeado al peso; el valor con AIU solo verifica.
-- El Rutinario no tiene hoja de APU: su encabezado dice «INCLUYE AIU 10%» y entra con
-  ese valor, marcado en `aiu_incluido_pct`.
+- El Rutinario no tiene hoja de APU: su encabezado dice «INCLUYE AIU 10%» y entra sin
+  AIU, con `valor ÷ (1 + AIU)` al peso y la advertencia `aiu_descontado`.
 
 El recorrido es estructural (encabezados, consecutivos, rótulos BÁSICO), no por el texto
 de los títulos.
@@ -333,7 +333,6 @@ class _RecorridoPO:
         vu = _to_float(_val(fila, c["valor_unitario"]))
         self.cap["suma_po"] += mul_redondeado(vu, float(cantidad))
         ref = self.refs.get(item_pago) if item_pago else None
-        aiu_pct = 0.0
         if ref is not None and ref["costo_directo"] > 0:
             # Lo que se ve es lo que se multiplica: el costo directo redondeado al peso.
             precio = mul_redondeado(ref["costo_directo"], 1)
@@ -348,13 +347,17 @@ class _RecorridoPO:
                     f"Ítem {item_pago}: el costo directo de su hoja con el AIU de la "
                     f"hoja da {con_aiu:,} y la PO dice {vu:,.0f}."))
         elif not item_pago and self.cap["aiu"] is not None:
-            precio, sin_aiu = vu, 0.0
-            aiu_pct = self.cap["aiu"] / 100
+            # Sin hoja no hay costo directo escrito: dividir por el AIU que declara el
+            # encabezado del capítulo es la única forma de llevarla a sin AIU.
+            factor = 1 + self.cap["aiu"] / 100
+            precio = mul_redondeado(vu / factor, 1)
+            sin_aiu = precio
+            divisor = f"{factor:.2f}".replace(".", ",")
             self.avisos.append(Advertencia(
-                "contractual_con_aiu", n,
+                "aiu_descontado", n,
                 f"Consecutivo {consecutivo} ({desc}): no tiene hoja de APU y su valor "
-                f"ya incluye AIU {self.cap['aiu']} %. Entra con ese valor; iguala el "
-                f"costo al contractual o ponlo a mano."))
+                f"en el pliego incluye AIU {self.cap['aiu']} %. Entra sin AIU (valor ÷ "
+                f"{divisor}); revísalo, no sale de un APU."))
         else:
             self.faltantes.append(item_pago or f"consecutivo {consecutivo}")
             precio, sin_aiu = 0.0, 0.0
@@ -366,7 +369,7 @@ class _RecorridoPO:
             capitulo_codigo=self.cap["codigo"], capitulo_nombre=self.cap["nombre"],
             subcapitulo_codigo=sub_cod, subcapitulo_nombre=sub_nom,
             item_pago_original=item_pago, fila_origen=n,
-            precio_contractual_sin_aiu=sin_aiu, aiu_incluido_pct=aiu_pct))
+            precio_contractual_sin_aiu=sin_aiu))
 
     def errores(self) -> list[str]:
         if not self.items:

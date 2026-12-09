@@ -158,9 +158,9 @@ const INVIAS: PreviaPresupuesto = {
   parser_version: "invias-po/1",
   capitulos: [
     { codigo: "1", nombre: "MANTENIMIENTO RUTINARIO", orden: 1, fila_origen: 16,
-      actividades: 1, contractual: 10142463806, subcapitulos: [], con_aiu_pct: 0.1 },
+      actividades: 1, contractual: 9220421653, subcapitulos: [] },
     { codigo: "2", nombre: "MANTENIMIENTO PERIÓDICO", orden: 2, fila_origen: 25,
-      actividades: 2, contractual: 187314141, con_aiu_pct: 0,
+      actividades: 2, contractual: 187314141,
       subcapitulos: [
         { codigo: "", nombre: "(sin subcapítulo)", actividades: 1, contractual: 184210776 },
         { codigo: "2.1", nombre: "BASES, SUBBASES Y AFIRMADOS", actividades: 1,
@@ -168,9 +168,9 @@ const INVIAS: PreviaPresupuesto = {
       ] },
   ],
   actividades: 3,
-  totales: { contractual: 10329777947 },
+  totales: { contractual: 9407735794 },
   conciliacion: {
-    contractual: 10329777947, subtotales_ok: true, diferencia: 0,
+    contractual: 9407735794, subtotales_ok: true, diferencia: 0,
     capitulos: [
       { codigo: "1", nombre: "MANTENIMIENTO RUTINARIO", basico: 10142463806,
         suma_po: 10142463806,
@@ -180,26 +180,19 @@ const INVIAS: PreviaPresupuesto = {
     cierre: [{ rotulo: "VALOR TOTAL  = MR + G + H + I", valor: 999000000 }],
   },
   referencias: 3,
-  rotulo_contractual: "Contractual (incluye 1 fila(s) con AIU)",
 };
 
 describe("PreviaIdu · INVÍAS", () => {
-  it("rotula el contractual como lo manda el servidor", () => {
+  it("todo el contractual es sin AIU, también el del Rutinario", () => {
     render(<PreviaIdu {...props(INVIAS)} />);
-    expect(screen.getByText(
-      "Contractual (incluye 1 fila(s) con AIU) $10.329.777.947")).toBeTruthy();
+    expect(screen.getByText("Contractual (sin AIU) $9.407.735.794")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Contractual (sin AIU)" }))
+      .toBeTruthy();
   });
 
-  it("la columna de la tabla de capítulos usa el mismo rótulo, no «sin AIU»", () => {
+  it("lista los subcapítulos", () => {
     render(<PreviaIdu {...props(INVIAS)} />);
-    expect(screen.getByRole("columnheader",
-      { name: "Contractual (incluye 1 fila(s) con AIU)" })).toBeTruthy();
-    expect(screen.queryByRole("columnheader", { name: "Contractual (sin AIU)" })).toBeNull();
-  });
-
-  it("marca el capítulo con AIU y lista sus subcapítulos", () => {
-    render(<PreviaIdu {...props(INVIAS)} />);
-    expect(screen.getByText("MANTENIMIENTO RUTINARIO (con AIU 10 %)")).toBeTruthy();
+    expect(screen.getByText("MANTENIMIENTO RUTINARIO")).toBeTruthy();
     expect(screen.getByText("BASES, SUBBASES Y AFIRMADOS")).toBeTruthy();
     expect(screen.getByText("$3.103.365")).toBeTruthy();
   });

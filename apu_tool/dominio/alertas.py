@@ -52,13 +52,6 @@ def costeo_en_subapus(pares) -> tuple[tuple[str, str, str], ...]:
     return tuple(dict.fromkeys(filas))
 
 
-def texto_aiu_incluido(pct: float) -> str:
-    """«con AIU 10 %»: la redacción ÚNICA de un contractual que ya trae AIU. La usan la
-    alerta y el cuadro (`report.rotulo_con_aiu`); vive acá porque `report` importa este
-    módulo, no al revés."""
-    return f"con AIU {pct * 100:g} %"
-
-
 def alertas_costeo(a: AssembledApu) -> list[str]:
     """Motivos de revisión de costo del ítem. Lista vacía = sin alerta.
 
@@ -103,11 +96,6 @@ def alertas_costeo(a: AssembledApu) -> list[str]:
         motivos.append("costo puesto a mano")
     if not motivos and not (a.costo_unitario > 0):         # ítem sin composición / sin costo / NaN
         motivos.append("APU en $0 (sin composición o sin costo)")
-    # El contractual de esta fila YA trae AIU (Rutinario del INVÍAS). Va DESPUÉS del
-    # chequeo de $0 a propósito: si fuera antes, `motivos` dejaría de estar vacío y la
-    # alerta del $0 no saldría nunca para esta fila.
-    if a.item.aiu_incluido_pct > 0:
-        motivos.append(f"contractual {texto_aiu_incluido(a.item.aiu_incluido_pct)}")
     return motivos
 
 

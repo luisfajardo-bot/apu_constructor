@@ -282,8 +282,6 @@ export interface ItemCuadro {
   /** "2.1"; vacío en IDU/plana o antes del primer subtítulo del capítulo. */
   subcapitulo_codigo?: string;
   subcapitulo_nombre?: string;
-  /** > 0 si el contractual de la fila YA trae AIU (el Rutinario del INVÍAS). */
-  aiu_incluido_pct?: number;
 }
 
 /** Una línea tal como la leyó el Excel, antes de armarse. */
@@ -487,10 +485,6 @@ export interface CorridaDetalle {
   capitulos: CapituloCorrida[];
   /** De dónde salió el presupuesto. `null` en corridas anteriores a la ruta IDU. */
   origen: OrigenCorrida | null;
-  /** Filas cuyo contractual ya trae AIU (AIU mezclado del INVÍAS). */
-  aiu_incluido?: number;
-  /** Rótulo del total contractual, decidido por el servidor. */
-  rotulo_contractual?: string;
   /** Solo en la respuesta de `igualarCostoAlContractual`. */
   igualadas?: number[];
   /** Seqs con contractual ≤ 0: no se tocan (regla "nada en $0"). */
@@ -867,8 +861,6 @@ export interface CapituloPrevia {
   contractual: number;
   /** INVÍAS: `[]` si el capítulo no tiene subtítulos. Ausente en respuestas viejas. */
   subcapitulos?: SubcapituloPrevia[];
-  /** > 0 si alguna actividad del capítulo ya trae AIU (el Rutinario del INVÍAS). */
-  con_aiu_pct?: number;
 }
 
 /** Un renglón del Excel citado tal cual en la verificación (valores con AIU/IVA). */
@@ -918,8 +910,6 @@ export interface PreviaPresupuesto {
   requiere_confirmacion: boolean;
   /** Cuántos APUs de referencia trae el archivo (INVÍAS). Solo el conteo. */
   referencias?: number;
-  /** Rótulo del total, decidido por el servidor (nota del AIU mezclado incluida). */
-  rotulo_contractual?: string;
 }
 
 /** Una fila del resumen por capítulo de una corrida ya armada. Lo calcula el backend
@@ -945,12 +935,10 @@ export interface CapituloCorrida {
   completo: boolean;
   /** INVÍAS: mismas métricas por subcapítulo; `[]` si el capítulo no tiene subtítulos. */
   subcapitulos?: SubcapituloCorrida[];
-  /** > 0 si alguna fila del capítulo ya trae AIU. */
-  con_aiu_pct?: number;
 }
 
 /** Un subcapítulo: las mismas métricas del capítulo, calculadas por el backend. */
-export type SubcapituloCorrida = Omit<CapituloCorrida, "subcapitulos" | "con_aiu_pct">;
+export type SubcapituloCorrida = Omit<CapituloCorrida, "subcapitulos">;
 
 /** Metadatos de importación de la corrida. */
 export interface OrigenCorrida {

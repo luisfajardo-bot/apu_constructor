@@ -370,9 +370,9 @@ TIPOS_ADVERTENCIA = (
     # Un SUBTOTAL que no cierra ninguna actividad leída: el resumen general del final
     # (normal, dos por archivo en L5 y L3) o el de un capítulo cuyas filas no entraron.
     "subtotal_ignorado",
-    # INVÍAS: una actividad cuyo valor YA trae AIU (el Rutinario, sin hoja de APU).
-    # Entra con ese valor y `aiu_incluido_pct`; lo emite `presupuesto_invias.py`.
-    "contractual_con_aiu",
+    # INVÍAS: una actividad sin hoja de APU cuyo encabezado declara su AIU (el
+    # Rutinario): entra con el valor ÷ (1 + AIU). Lo emite `presupuesto_invias.py`.
+    "aiu_descontado",
 )
 
 

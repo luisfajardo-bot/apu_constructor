@@ -87,15 +87,15 @@ describe("ResumenCapitulos", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("despliega los subcapítulos y rotula el capítulo con AIU", () => {
+  it("despliega los subcapítulos", () => {
     const caps: CapituloCorrida[] = [
-      { ...CAPS[0], con_aiu_pct: 0.1, subcapitulos: [] },
-      { ...CAPS[1], con_aiu_pct: 0,
+      { ...CAPS[0], subcapitulos: [] },
+      { ...CAPS[1],
         subcapitulos: [{ ...CAPS[1], codigo: "2.1", nombre: "BASES", orden: 1,
                          contractual: 555 }] },
     ];
     pintar(caps);
-    expect(screen.getByText("PRELIMINARES (con AIU 10 %)")).toBeTruthy();
+    expect(screen.getByText("PRELIMINARES")).toBeTruthy();
     expect(screen.queryByRole("button",
       { name: "Ver subcapítulos de PRELIMINARES" })).toBeNull();
     expect(screen.queryByText("BASES")).toBeNull();

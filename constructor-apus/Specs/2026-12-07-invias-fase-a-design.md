@@ -144,7 +144,7 @@ sigue distinguiendo la fuente).
 | `capitulo_codigo/nombre`, `subcapitulo_codigo/nombre` | del recorrido; `categoria` = nombre del capítulo |
 | `precio_contractual` | el costo directo de su hoja de APU **redondeado al peso** (medio hacia arriba): lo que se ve es lo que se multiplica |
 | `precio_contractual_sin_aiu` | el mismo valor |
-| `aiu_incluido_pct` | `0.0` |
+| `aiu_incluido_pct` | `0.0` (*2026-12-09: el campo se quitó; ver la nota de «Valores que ya incluyen AIU»*) |
 | `fila_origen` | fila de la PO |
 
 **Contractual sin AIU.** Se lee de la hoja, no se calcula: la hoja cuyo nombre es el ítem de pago
@@ -167,6 +167,11 @@ divide por 1,30 (CLAUDE.md: «no le quites el AIU dividiendo por un factor»).
   hoja).
 - Sin `INCLUYE AIU` y sin hoja: `apu_referencia_faltante`.
 
+> **Nota 2026-12-09 — decisión del usuario: no se mezcla.** La fila sin hoja de un capítulo
+> `INCLUYE AIU <n>%` entra **sin AIU**: `precio_contractual = mul_redondeado(valor ÷ (1 + n/100), 1)`,
+> `precio_contractual_sin_aiu` el mismo valor, sin campo de AIU, y la advertencia pasa a ser
+> `aiu_descontado` (sale `contractual_con_aiu`). La verificación contra el Excel no cambia.
+
 **Conciliación** (en `origen_json.conciliacion`, ya en `_FORBIDDEN_KEYS`): por capítulo, la línea
 básica contra la suma de `cantidad × valor unitario de la PO` (con AIU, como el Excel), con
 advertencia `subtotal_no_concilia` si no cierra, más las filas posteriores al cierre (IVA y TOTAL
@@ -182,12 +187,18 @@ para mostrar. Las provisiones **no** son actividades y no entran a la corrida.
 prueba del vocabulario (`tests/test_presupuesto_idu.py:486-494`, que hoy escanea solo
 `presupuesto.py`) pasa a escanear la unión de `presupuesto.py` y `presupuesto_invias.py`.
 
+> **Nota 2026-12-09 — decisión del usuario: no se mezcla.** En el vocabulario `aiu_descontado` reemplaza a
+> `contractual_con_aiu`.
+
 ### 2. Subcapítulo en la corrida, el resumen y el cuadro
 
 **Modelo.** `LicitacionItem` gana `subcapitulo_codigo: str = ""`, `subcapitulo_nombre: str = ""` y
 `aiu_incluido_pct: float = 0.0`, con default (las corridas viejas y los planes se rehidratan
 igual). Ninguno viaja a la IA: `licitacion_item_to_dict` copia campos explícitos y no los incluye
 (la prueba de claves exactas `tests/test_composicion_privacidad.py:32-36` queda intacta).
+
+> **Nota 2026-12-09 — decisión del usuario: no se mezcla.** `aiu_incluido_pct` se quitó de `LicitacionItem`;
+> los planes e ítems que lo guardaron se siguen leyendo (la rehidratación ignora claves desconocidas).
 
 Puntos de copia explícita que se actualizan: `servicio/corridas.py::_vista_item` (~781),
 `web/src/lib/tipos.ts` (ítem ~273 y `CapituloCorrida` ~871), `web/src/lib/corridaTabla.ts`
@@ -199,6 +210,8 @@ contractual sin AIU, costo, diferencia, margen, cobertura por conteo y por valor
 `con_aiu_pct` (el máximo `aiu_incluido_pct` de sus filas; 0 si ninguna). Un helper interno
 compartido calcula las métricas de los dos niveles. En una corrida IDU o plana, `subcapitulos` es
 `[]`, `con_aiu_pct` es 0 y el resto del diccionario es idéntico al de hoy.
+
+> **Nota 2026-12-09 — decisión del usuario: no se mezcla.** `con_aiu_pct` se quitó; `subcapitulos` se queda.
 
 **Web** (solo pinta lo que manda el servidor): `ResumenCapitulos` despliega los subcapítulos;
 `TablaItems` muestra «Capítulo › Subcapítulo» y filtra por los dos con el filtro tipo Excel
@@ -221,6 +234,11 @@ columna: la excepción se rotula, no reabre la columna aparte). La consumen:
    la corrida y del capítulo cuando `con_aiu_pct > 0`, además del caso `idu-f1/1` de hoy.
 
 Un capítulo con `con_aiu_pct > 0` se rotula «(con AIU 10 %)» en el resumen, la tabla y el cuadro.
+
+> **Nota 2026-12-09 — decisión del usuario: no se mezcla.** Toda esta subsección quedó sin efecto: como el
+> Rutinario entra sin AIU, no hay filas con AIU que rotular. Se quitaron `filas_con_aiu_incluido`,
+> `rotulo_contractual`, `rotulo_con_aiu`, la alerta «contractual con AIU», `aiu_incluido` y
+> `rotulo_contractual` de la vista y la previa, y `_nota_aiu` volvió a la regla de master (solo `idu-f1/1`).
 
 ### 3. APUs de la licitación como referencia
 
@@ -285,7 +303,8 @@ insumo por insumo contra lo nuestro es de la Fase C.
 **Previsualización.** `PreviaIdu.tsx` se generaliza a una previsualización de presupuesto que pinta
 lo que mande cualquier lector. `previsualizar` (`corridas.py:139`) agrega a su respuesta
 `capitulos[].subcapitulos[] {codigo, nombre, actividades, contractual}`, `capitulos[].con_aiu_pct`
-y `referencias: <n>` (solo el conteo; las referencias no viajan). La verificación contra el Excel
+y `referencias: <n>` (solo el conteo; las referencias no viajan; *2026-12-09: sin `con_aiu_pct`,
+no se mezcla*). La verificación contra el Excel
 muestra las líneas básicas, la suma contra el subtotal de obras y la lista del cierre hasta el
 valor total. Cuál entidad exige previsualización deja de estar fijo en el frontend
 (`CorridasInicio.tsx:33`, hoy `entidad === "IDU"`): sale de una lista única en `web/src/lib/` que
@@ -308,6 +327,8 @@ el IDU, el lector INVÍAS es solo de la web: CLI y GUI siguen con el genérico.
   merge), incluida la idempotencia de `guardar_fuente` y que una falla a mitad no deja fuente.
 - `resumen_por_capitulo` con subcapítulos y `con_aiu_pct`; IDU y plano idénticos.
 - AIU mezclado: rótulos de INFO/RESUMEN, la fila en ALERTAS, la nota de `_nota_aiu`.
+  *(2026-12-09, decisión del usuario: no se mezcla. En su lugar: el Rutinario sintético entra con
+  valor ÷ 1,10 al peso y `aiu_descontado`.)*
 - Privacidad: las claves nuevas hacen fallar `assert_no_money`.
 - Vocabulario: la prueba escanea los dos módulos.
 - Frontend: vitest de la previsualización (IDU e INVÍAS), el resumen desplegable, la tabla con
@@ -325,6 +346,8 @@ corrida.
 - **Costo directo como contractual**, redondeado al peso: mismo criterio que el IDU desde
   `idu-f1/2`. El valor con AIU solo verifica. La referencia guarda el crudo.
 - **Rutinario con AIU:** excepción visible en todas las superficies, con una sola regla por datos.
+  *(2026-12-09, decisión del usuario: no se mezcla. El Rutinario entra con valor ÷ (1 + AIU) al
+  peso y la advertencia `aiu_descontado`; no hay excepción que rotular.)*
 - **Orden de deploy:** el commit de rehidratación tolerante va primero.
 - **Archivos reales fuera del repo:** la regresión real no corre en todas las máquinas.
 - **RLS en producción:** `0009_referencias_rls.sql` es un paso manual.

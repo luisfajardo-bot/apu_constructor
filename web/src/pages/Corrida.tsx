@@ -554,8 +554,7 @@ export default function Corrida() {
         className="grid gap-px rounded-lg border bg-muted/30 overflow-hidden"
         style={{ gridTemplateColumns: "repeat(4, 1fr)" }}
       >
-        <TotalStat label={data.rotulo_contractual ?? "Contractual"}
-                   value={cop(totales.contractual)} />
+        <TotalStat label="Contractual" value={cop(totales.contractual)} />
         <TotalStat label="Costo" value={cop(totales.costo)} />
         <TotalStat
           label="Margen"

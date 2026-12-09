@@ -278,15 +278,11 @@ class LicitacionItem:
     # `precio_contractual`; en una corrida vieja (idu-f1/1) `precio_contractual` es el
     # CON AIU y este es el básico. 0 en una corrida plana.
     precio_contractual_sin_aiu: float = 0.0
-    # --- subcapítulo y AIU incluido (ruta INVÍAS) ------------------------------
+    # --- subcapítulo (ruta INVÍAS) ---------------------------------------------
     # Con default, como los de capítulo: las corridas y planes viejos se rehidratan
     # igual. Ninguno viaja a la IA (`licitacion_item_to_dict` copia campos explícitos).
     subcapitulo_codigo: str = ""       # "2.1": capítulo + orden del subtítulo
     subcapitulo_nombre: str = ""       # "BASES, SUBBASES Y AFIRMADOS"
-    # > 0 si `precio_contractual` YA trae AIU (el Rutinario del INVÍAS, sin hoja de
-    # APU): 0.10 = 10 %. Es la excepción a «el contractual es el costo directo», y se
-    # rotula en todas las superficies (cuadro, ALERTAS, vista, chat de consulta).
-    aiu_incluido_pct: float = 0.0
 
 
 def licitacion_item_desde_dict(d: dict) -> LicitacionItem:

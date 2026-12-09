@@ -22,8 +22,7 @@ from apu_tool.nucleo.models import AssembledApu, MatchStatus
 from apu_tool.dominio.report import (_MONEY, _PCT, _REND, _STATUS_LABEL, _TOTAL_FILL,
                                      _WARN_FILL, _ALERT_FILL, _autosize, _style_header,
                                      _build_desviaciones, _sin_columna_aparte,
-                                     hay_columna_sin_aiu, nota_aiu_incluido,
-                                     rotulo_base_contractual, rotulo_con_aiu)
+                                     hay_columna_sin_aiu, rotulo_base_contractual)
 from apu_tool.dominio.alertas import alertas_costeo, filas_alertadas, motivo_alerta
 
 
@@ -110,9 +109,8 @@ def resumen_por_capitulo(apus: list[AssembledApu]) -> list[dict]:
     dejan el capítulo en `completo: false`, que es lo que la web usa para mostrar el
     margen como parcial en vez de como cifra definitiva.
 
-    `subcapitulos` es `[]` y `con_aiu_pct` 0 en una corrida IDU o plana: el resto del
-    diccionario es el de siempre. `con_aiu_pct` > 0 dice que el contractual del
-    capítulo incluye filas que YA traen AIU (el Rutinario del INVÍAS).
+    `subcapitulos` es `[]` en una corrida IDU o plana: el resto del diccionario es el de
+    siempre.
     """
     grupos: dict[str, list[AssembledApu]] = {}
     nombres: dict[str, str] = {}
@@ -124,8 +122,7 @@ def resumen_por_capitulo(apus: list[AssembledApu]) -> list[dict]:
 
     return [{"codigo": cod, "nombre": nombres[cod], "orden": orden,
              **_metricas(filas),
-             "subcapitulos": _subcapitulos(filas),
-             "con_aiu_pct": max((a.item.aiu_incluido_pct for a in filas), default=0.0)}
+             "subcapitulos": _subcapitulos(filas)}
             for orden, (cod, filas) in enumerate(grupos.items(), start=1)]
 
 
@@ -174,7 +171,7 @@ def escribir_hoja_capitulos(ws, apus: list[AssembledApu]) -> None:
                 ws.cell(row=r, column=col).fill = _WARN_FILL
 
     for c in filas:
-        escribir(c, c["codigo"], c["nombre"] + rotulo_con_aiu(c["con_aiu_pct"]))
+        escribir(c, c["codigo"], c["nombre"])
         # Los subcapítulos van sangrados bajo su capítulo y NO entran al GRAN TOTAL,
         # que sigue sumando solo las filas de capítulo (`filas`).
         for s in c["subcapitulos"]:
@@ -200,7 +197,7 @@ def escribir_hoja_capitulos(ws, apus: list[AssembledApu]) -> None:
     ws.cell(row=r, column=2).font = Font(bold=True)
     anchos = [10, 42, 12, 10, 10, 18, 20, 16, 16, 10, 11, 12, 12]
     if not hay_columna_sin_aiu(apus):
-        _sin_columna_aparte(ws, (7,), anchos, ("Contractual",), nota_aiu_incluido(apus))
+        _sin_columna_aparte(ws, (7,), anchos, ("Contractual",))
     _autosize(ws, dict(enumerate(anchos, start=1)))
 
 
@@ -239,8 +236,7 @@ def _build_detalle(ws, grupos: dict[str, list[AssembledApu]]) -> None:
         ws.cell(row=r, column=2).font = Font(bold=True)
 
     for cap, apus in grupos.items():
-        con_aiu = max((a.item.aiu_incluido_pct for a in apus), default=0.0)
-        ws.append([cap + rotulo_con_aiu(con_aiu)])
+        ws.append([cap])
         cr = ws.max_row
         ws.cell(row=cr, column=1).font = Font(bold=True)
         for col in range(1, len(headers) + 1):
@@ -274,10 +270,8 @@ def _build_detalle(ws, grupos: dict[str, list[AssembledApu]]) -> None:
                 subtotal(f"Subtotal {sub}", filas)
         subtotal(f"Subtotal {cap}", apus)
     anchos = [9, 46, 6, 12, 16, 20, 14, 14, 10, 18, 20, 16, 16, 12]
-    todas = [a for filas in grupos.values() for a in filas]
-    if not hay_columna_sin_aiu(todas):
-        _sin_columna_aparte(ws, (6, 11), anchos, ("P. Contractual", "Total Contractual"),
-                            nota_aiu_incluido(todas))
+    if not hay_columna_sin_aiu([a for filas in grupos.values() for a in filas]):
+        _sin_columna_aparte(ws, (6, 11), anchos, ("P. Contractual", "Total Contractual"))
     _autosize(ws, dict(enumerate(anchos, start=1)))
 
 

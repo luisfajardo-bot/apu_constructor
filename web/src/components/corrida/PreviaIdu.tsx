@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { conAiu, cop } from "@/lib/moneda";
+import { cop } from "@/lib/moneda";
 import type { PreviaPresupuesto } from "@/lib/tipos";
 
 interface Props {
@@ -46,8 +46,7 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
         actividades. Filas ignoradas: {n(previa.filas_ignoradas)}.
       </p>
       <p className="mt-1 text-xs">
-        {previa.rotulo_contractual ?? "Contractual (sin AIU)"}{" "}
-        {cop(previa.totales.contractual)}
+        Contractual (sin AIU) {cop(previa.totales.contractual)}
       </p>
       {(previa.referencias ?? 0) > 0 && (
         <p className="mt-1 text-[11px] text-muted-foreground">
@@ -115,9 +114,7 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
                 <th scope="col" className="p-1 text-left">Capítulo</th>
                 <th scope="col" className="p-1 text-left">Nombre</th>
                 <th scope="col" className="p-1 text-right">Actividades</th>
-                <th scope="col" className="p-1 text-right">
-                  {previa.rotulo_contractual ?? "Contractual (sin AIU)"}
-                </th>
+                <th scope="col" className="p-1 text-right">Contractual (sin AIU)</th>
               </tr>
             </thead>
             <tbody>
@@ -125,7 +122,7 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
                 <Fragment key={c.codigo || c.nombre}>
                   <tr className="border-t">
                     <td className="p-1">{c.codigo}</td>
-                    <td className="p-1">{c.nombre}{conAiu(c.con_aiu_pct)}</td>
+                    <td className="p-1">{c.nombre}</td>
                     <td className="p-1 text-right">{n(c.actividades)}</td>
                     <td className="p-1 text-right tabular-nums">{cop(c.contractual)}</td>
                   </tr>

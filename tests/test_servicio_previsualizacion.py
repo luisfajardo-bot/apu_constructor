@@ -177,31 +177,26 @@ def test_el_origen_no_guarda_ningun_total_con_aiu(tmp_path):
         assert_no_money({"corrida": origen})
 
 
-def test_previsualizar_invias_trae_subcapitulos_aiu_y_referencias(tmp_path):
+def test_previsualizar_invias_trae_subcapitulos_y_referencias(tmp_path):
     from tests.fixtures_invias import escribir_licitacion
     p = escribir_licitacion(tmp_path / "l.xlsx")
     prev = svc.previsualizar(EntidadOrigen.INVIAS, p.read_bytes(), "l.xlsx")
     assert prev["formato"] == "invias_po"
     assert prev["puede_aprobar"] is True
     caps = prev["capitulos"]
-    assert [c["con_aiu_pct"] for c in caps] == [0.1, 0.0, 0.0, 0.0]
     assert [(s["codigo"], s["nombre"], s["actividades"], s["contractual"])
             for s in caps[1]["subcapitulos"]] == [
         ("", "(sin subcapítulo)", 1, 184210776),
         ("2.1", "BASES, SUBBASES Y AFIRMADOS", 1, 3103365)]
     assert caps[2]["subcapitulos"] == []             # capítulo sin subtítulos
-    assert prev["totales"]["contractual"] == 10334913197
+    assert prev["totales"]["contractual"] == 9412871044     # el Rutinario sin AIU
     assert prev["referencias"] == 3
-    assert prev["rotulo_contractual"] == (
-        "Contractual (incluye 1 fila(s) con AIU)")
     # Solo el conteo: las referencias (con dinero) no viajan en la previa.
     assert "componentes_ref" not in json.dumps(prev)
 
 
-def test_la_previa_idu_trae_subcapitulos_vacios_y_su_rotulo_de_siempre(tmp_path):
+def test_la_previa_idu_trae_subcapitulos_vacios(tmp_path):
     p = escribir_formulario(tmp_path / "f1.xlsx")
     prev = svc.previsualizar(EntidadOrigen.IDU, p.read_bytes(), "f1.xlsx")
-    assert all(c["subcapitulos"] == [] and c["con_aiu_pct"] == 0.0
-               for c in prev["capitulos"])
+    assert all(c["subcapitulos"] == [] for c in prev["capitulos"])
     assert prev["referencias"] == 0
-    assert prev["rotulo_contractual"] == "Contractual (sin AIU)"

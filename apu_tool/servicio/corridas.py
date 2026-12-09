@@ -27,7 +27,7 @@ from apu_tool.dominio.assemble import Assembler, ApuAdvisor
 from apu_tool.dominio.matching import Matcher
 from apu_tool.dominio.presupuesto import LecturaPresupuesto
 from apu_tool.dominio.pricing import PricingEngine
-from apu_tool.dominio.report import filas_con_aiu_incluido, rotulo_contractual, write_report
+from apu_tool.dominio.report import write_report
 from apu_tool.dominio import transporte
 from apu_tool.dominio.report_categorizado import SIN_SUBCAPITULO, resumen_por_capitulo
 from apu_tool.dominio.revision import IANoDisponible, Revisor, revisar
@@ -160,8 +160,6 @@ def previsualizar(entidad: EntidadOrigen, contenido: bytes,
         "filas_ignoradas": lectura.filas_ignoradas,
         # Solo el conteo: las referencias llevan dinero y no viajan en la previa.
         "referencias": len(lectura.referencias),
-        # El rótulo del total lo decide el servidor (la web no lo arma).
-        "rotulo_contractual": _rotulo_previa(lectura),
         # Una sola base: desde idu-f1/2 el contractual YA es el sin AIU.
         "totales": {"contractual": sum(c["contractual"] for c in capitulos)},
         "conciliacion": lectura.conciliacion,
@@ -193,7 +191,7 @@ def _capitulos_de_lectura(lectura: LecturaPresupuesto) -> list[dict]:
     por_codigo: dict[str, dict] = {}
     for cap in lectura.capitulos:
         por_codigo[cap.codigo] = {**cap.to_dict(), "actividades": 0, "contractual": 0,
-                                  "subcapitulos": {}, "con_aiu_pct": 0.0}
+                                  "subcapitulos": {}}
     for it in lectura.items:
         fila = por_codigo.get(it.capitulo_codigo)
         if fila is None:
@@ -201,12 +199,10 @@ def _capitulos_de_lectura(lectura: LecturaPresupuesto) -> list[dict]:
                 "codigo": it.capitulo_codigo,
                 "nombre": it.capitulo_nombre or "(sin capítulo)",
                 "orden": len(por_codigo) + 1, "fila_origen": 0,
-                "actividades": 0, "contractual": 0,
-                "subcapitulos": {}, "con_aiu_pct": 0.0})
+                "actividades": 0, "contractual": 0, "subcapitulos": {}})
         monto = mul_redondeado(it.precio_contractual, it.cantidad)
         fila["actividades"] += 1
         fila["contractual"] += monto
-        fila["con_aiu_pct"] = max(fila["con_aiu_pct"], it.aiu_incluido_pct)
         sub = fila["subcapitulos"].setdefault(it.subcapitulo_codigo, {
             "codigo": it.subcapitulo_codigo,
             "nombre": ((it.subcapitulo_nombre or SIN_SUBCAPITULO)
@@ -218,14 +214,6 @@ def _capitulos_de_lectura(lectura: LecturaPresupuesto) -> list[dict]:
     return [{**f, "subcapitulos": (list(f["subcapitulos"].values())
                                    if any(f["subcapitulos"]) else [])}
             for f in por_codigo.values()]
-
-
-def _rotulo_previa(lectura: LecturaPresupuesto) -> str:
-    """«Contractual (sin AIU)», con la nota del AIU mezclado si alguna actividad ya trae
-    AIU (el Rutinario del INVÍAS). Misma condición que `report.filas_con_aiu_incluido`,
-    sobre `LicitacionItem` porque acá no hay `AssembledApu`."""
-    n = sum(1 for it in lectura.items if it.aiu_incluido_pct > 0)
-    return rotulo_contractual(n, sin_aiu=True)
 
 
 def origen_de(entidad: EntidadOrigen, lectura: LecturaPresupuesto,
@@ -802,11 +790,9 @@ def _vista_item(ens: AssembledApu, seq: int, status: str,
         # Vacíos en una corrida plana; el frontend esconde la columna cuando lo están.
         "capitulo_codigo": ens.item.capitulo_codigo,
         "capitulo_nombre": ens.item.capitulo_nombre,
-        # INVÍAS: subcapítulo (vacío en IDU/plana) y el AIU que YA trae el contractual
-        # de la fila (0 salvo el Rutinario). La web solo los pinta.
+        # INVÍAS: subcapítulo (vacío en IDU/plana). La web solo lo pinta.
         "subcapitulo_codigo": ens.item.subcapitulo_codigo,
         "subcapitulo_nombre": ens.item.subcapitulo_nombre,
-        "aiu_incluido_pct": ens.item.aiu_incluido_pct,
         "item_pago_original": ens.item.item_pago_original,
         "precio_contractual_sin_aiu": ens.item.precio_contractual_sin_aiu,
         "contractual_total_sin_aiu": ens.contractual_total_sin_aiu,
@@ -939,10 +925,6 @@ def vista_corrida(alm: Almacen, corrida_id: int) -> Optional[dict]:
         # no suma dinero. `[]` cuando la corrida no tiene capítulos.
         "capitulos": (resumen_por_capitulo(ensambles)
                       if any(e.item.capitulo_codigo for e in ensambles) else []),
-        # AIU mezclado (Rutinario del INVÍAS): cuántas filas traen el contractual CON
-        # AIU, y el rótulo del total que pinta la web (el frontend no lo decide).
-        "aiu_incluido": len(filas_con_aiu_incluido(ensambles)),
-        "rotulo_contractual": _rotulo_contractual(ensambles),
         # De dónde salió el presupuesto. None en corridas anteriores a la ruta IDU:
         # la pantalla lo muestra como "sin clasificación por capítulo".
         "origen": meta.origen,
@@ -954,12 +936,6 @@ def vista_corrida(alm: Almacen, corrida_id: int) -> Optional[dict]:
         # porque la página de corrida pide esta vista y no /status.
         "ia_disponible": config.ai_available(),
     }
-
-
-def _rotulo_contractual(ensambles: list[AssembledApu]) -> str:
-    """«Contractual», o «Contractual (incluye N fila(s) con AIU)» si alguna fila ya
-    trae AIU. Una sola regla: `report.filas_con_aiu_incluido`."""
-    return rotulo_contractual(len(filas_con_aiu_incluido(ensambles)))
 
 
 def detalle_item(alm: Almacen, corrida_id: int, seq: int) -> Optional[dict]:

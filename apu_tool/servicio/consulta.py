@@ -62,17 +62,13 @@ def _costeada(it: dict) -> bool:
     return bool(it.get("apu_codigo")) or (it.get("costo_unitario") or 0) > 0
 
 
-def _nota_aiu(v: dict, campo: str, cap: dict | None = None) -> str:
-    """« (con AIU)» en contractual, diferencia y margen cuando la cifra incluye AIU:
-    una corrida vieja del IDU (`idu-f1/1`), o una corrida/capítulo con filas que ya
-    traen AIU (Rutinario del INVÍAS: `aiu_incluido` de la vista, `con_aiu_pct` del
-    capítulo). `v["origen"]` es `origen_json` ya parseado, o None (corrida plana)."""
+def _nota_aiu(v: dict, campo: str) -> str:
+    """« (con AIU)» en contractual, diferencia y margen de una corrida vieja del IDU.
+    `v["origen"]` es `origen_json` ya parseado, o None (corrida plana)."""
     if campo == "costo":
         return ""
-    vieja = (v.get("origen") or {}).get("parser_version") == PARSER_CON_AIU
-    mezclada = ((cap.get("con_aiu_pct") or 0) > 0 if cap is not None
-                else (v.get("aiu_incluido") or 0) > 0)
-    return CON_AIU if vieja or mezclada else ""
+    return (CON_AIU if (v.get("origen") or {}).get("parser_version") == PARSER_CON_AIU
+            else "")
 
 
 class _Resolutor:
@@ -180,7 +176,7 @@ class _Resolutor:
         cap = next((c for c in v["capitulos"] if c["codigo"] == cod), None)
         if cap is None:
             return NO_DISPONIBLE
-        s = _fmt(campo, cap[_CAMPOS_CAPITULO[campo]]) + _nota_aiu(v, campo, cap)
+        s = _fmt(campo, cap[_CAMPOS_CAPITULO[campo]]) + _nota_aiu(v, campo)
         nota = self._nota_armado(v)
         if not nota and campo != "contractual":
             if cap["sin_apu"]:

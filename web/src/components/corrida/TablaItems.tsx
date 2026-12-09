@@ -16,7 +16,7 @@ import BuscadorApu from "@/components/corrida/BuscadorApu";
 import CabeceraFiltros from "@/components/corrida/CabeceraFiltros";
 import DialogoArmarApu from "@/components/corrida/DialogoArmarApu";
 import PanelReferencia from "@/components/corrida/PanelReferencia";
-import { conAiu, cop, pct } from "@/lib/moneda";
+import { cop, pct } from "@/lib/moneda";
 import { etiquetaCalidadCruce } from "@/lib/calidadCruce";
 import {
   getItem, confirmar, confirmarLote, borrarLineas, aplicarSugerencias,
@@ -549,8 +549,7 @@ export default function TablaItems({
                     <TableCell className="text-[11px]">
                       {it.capitulo_codigo &&
                         `${it.capitulo_codigo} · ${it.capitulo_nombre}`
-                        + (it.subcapitulo_nombre ? ` › ${it.subcapitulo_nombre}` : "")
-                        + conAiu(it.aiu_incluido_pct)}
+                        + (it.subcapitulo_nombre ? ` › ${it.subcapitulo_nombre}` : "")}
                     </TableCell>
                   )}
                   <TableCell className="text-xs font-mono text-muted-foreground">

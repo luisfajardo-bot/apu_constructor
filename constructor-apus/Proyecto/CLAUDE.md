@@ -501,19 +501,19 @@ matching, modelo de IA, clasificación de precios.
   hoja `PO` (la que tiene encabezado y valores; el formulario del oferente sin precios es
   el error `formulario_sin_precios`) y una hoja de APU por ítem de pago. Capítulos en dos
   niveles: `LicitacionItem.subcapitulo_codigo/nombre` (`"2.1"`), y
-  `resumen_por_capitulo` gana `subcapitulos` (mismas métricas, `[]` si no hay) y
-  `con_aiu_pct`. **El contractual es el costo directo de la hoja de APU redondeado al
+  `resumen_por_capitulo` gana `subcapitulos` (mismas métricas, `[]` si no hay).
+  **El contractual es el costo directo de la hoja de APU redondeado al
   peso** (`mul_redondeado(cd, 1)`), no el valor de la PO dividido por un factor; el
   valor de la PO solo verifica (`total_fila_no_concilia`). Medido en 062/064: la PO es
-  `floor(cd × 1,30 + 0,5)` en las 54 hojas. Excepción: un capítulo «INCLUYE AIU» sin hoja
-  (el Rutinario) entra con su valor CON AIU y `aiu_incluido_pct`, y eso se rotula en
-  todas las superficies con UNA regla por datos (`report.filas_con_aiu_incluido`):
-  alerta «contractual con AIU 10 %», nota en INFO/RESUMEN/DESGLOSE, `aiu_incluido` y
-  `rotulo_contractual` en la vista, « (con AIU)» en el chat de consulta.
-  `hay_columna_sin_aiu` no cambia. El rótulo del contractual sale de UN solo helper,
-  `report.rotulo_contractual`: la previa y la vista dicen lo mismo (IDU y lista plana
-  no cambian). La alerta del AIU deja el capítulo del Rutinario «Incompleto» y su margen
-  «parcial», igual que un capítulo con una fila de costo a mano.
+  `floor(cd × 1,30 + 0,5)` en las 54 hojas. **Todo el contractual es sin AIU, no se
+  mezcla** (decisión del usuario, 2026-12-09): el Rutinario no tiene hoja de APU, pero el
+  encabezado de su capítulo declara el AIU («VALOR UNITARIO (INCLUYE AIU 10%)»), así que
+  entra con `valor ÷ (1 + AIU)` redondeado al peso (`mul_redondeado`) y la advertencia
+  `aiu_descontado` en la previa. No hay campo de AIU en `LicitacionItem` ni rótulos
+  especiales: el cuadro, la vista y el chat de consulta lo tratan como cualquier otra fila
+  (la rehidratación ignora el `aiu_incluido_pct` que dejó en planes e ítems la versión
+  anterior de esta rama). La verificación contra el Excel no cambia: usa los valores del
+  pliego, con AIU. Medido: 062 da 95.742.850.488 y 064 da 101.837.422.936.
   Los APUs de la licitación se guardan como
   **referencia** (`referencia_fuente` + `referencia_apu`, schema corridas, repo
   `datos/referencias_db.py` + `datos/pg/referencias_pg.py`) al crear la corrida
@@ -529,8 +529,7 @@ matching, modelo de IA, clasificación de precios.
   **Orden de despliegue:** el commit de rehidratación tolerante (d73ecbf) va SOLO primero
   a master y se confirma en vivo; después el resto. Y no crees ninguna corrida INVÍAS
   hasta que el segundo despliegue esté completo: durante el drenaje una instancia vieja
-  leería `plan_json` botando `subcapitulo_*`/`aiu_incluido_pct` y dejaría el Rutinario
-  sin rotular. Paso manual en producción: aplicar
+  leería `plan_json` botando `subcapitulo_*`. Paso manual en producción: aplicar
   `supabase/migrations/0009_referencias_rls.sql`. Riesgos
   residuales: la regresión con los pliegos reales se salta sin
   `APU_INVIAS_062_XLSX`/`APU_INVIAS_064_XLSX`; `seed --force` en SQLite no borra las
@@ -640,7 +639,9 @@ precios y el orquestador. Corre `pytest` antes de dar algo por terminado.
   hay un archivo real medido que justifique otra cosa. INVÍAS sí tiene lector, porque se
   midió sobre dos pliegos reales (062 y 064).
 - No le quites el AIU al valor de la PO del INVÍAS dividiendo por 1,30: el costo directo
-  ya viene en la hoja de APU, y la PO solo verifica. Y no metas una referencia
+  ya viene en la hoja de APU, y la PO solo verifica. La única excepción es la fila sin
+  hoja de APU de un capítulo cuyo encabezado declara su AIU (el Rutinario): ahí dividir
+  por `1 + AIU` es la única forma de llevarla a sin AIU (`aiu_descontado`). Y no metas una referencia
   (`referencia_apu`, el panel «APU INVÍAS») en un payload hacia la IA: lleva precios.
 - No metas una nota en un payload hacia la IA. Es texto libre y lleva montos
   («cotización a $45.000»); `nota`, `notas` y `ultima_nota` están en `_FORBIDDEN_KEYS`

@@ -19,6 +19,12 @@ def test_el_helper_ignora_las_claves_desconocidas():
     assert licitacion_item_desde_dict({**asdict(ITEM), "campo_del_futuro": "x"}) == ITEM
 
 
+def test_un_item_guardado_con_el_aiu_incluido_del_invias_se_rehidrata():
+    # `aiu_incluido_pct` existió en la rama de INVÍAS fase A antes del 2026-12-09
+    # (el Rutinario entraba CON AIU); planes e ítems guardados así se siguen leyendo.
+    assert licitacion_item_desde_dict({**asdict(ITEM), "aiu_incluido_pct": 0.1}) == ITEM
+
+
 def test_el_helper_sigue_exigiendo_los_campos_sin_default():
     d = asdict(ITEM)
     del d["descripcion"]

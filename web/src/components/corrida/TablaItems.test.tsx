@@ -986,15 +986,13 @@ test("con el plan a medias no se ofrece igualar ni quitar el costo a mano", asyn
   expect(screen.queryByText(/Quitar costo a mano/i)).toBeNull();
 });
 
-test("la celda de capítulo muestra el subcapítulo y el AIU incluido", () => {
+test("la celda de capítulo muestra el subcapítulo", () => {
   render(<TablaItems corridaId={1} onConfirmado={() => {}} items={[
     { ...ITEM, capitulo_codigo: "2", capitulo_nombre: "MANTENIMIENTO PERIÓDICO",
       subcapitulo_nombre: "BASES, SUBBASES Y AFIRMADOS" },
-    { ...ITEM, seq: 1, capitulo_codigo: "1", capitulo_nombre: "MANTENIMIENTO RUTINARIO",
-      aiu_incluido_pct: 0.1 },
+    { ...ITEM, seq: 1, capitulo_codigo: "1", capitulo_nombre: "MANTENIMIENTO RUTINARIO" },
   ]} />);
   expect(screen.getByRole("cell",
     { name: "2 · MANTENIMIENTO PERIÓDICO › BASES, SUBBASES Y AFIRMADOS" })).toBeTruthy();
-  expect(screen.getByRole("cell",
-    { name: "1 · MANTENIMIENTO RUTINARIO (con AIU 10 %)" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "1 · MANTENIMIENTO RUTINARIO" })).toBeTruthy();
 });

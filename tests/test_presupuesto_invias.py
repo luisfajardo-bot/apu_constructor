@@ -33,22 +33,27 @@ def test_el_contractual_es_el_costo_directo_redondeado_al_peso(tmp_path):
     assert [items[k].precio_contractual for k in "2345"] == [9078, 163335, 2352, 163335]
     assert all(items[k].precio_contractual_sin_aiu == items[k].precio_contractual
                for k in "2345")
-    assert all(items[k].aiu_incluido_pct == 0.0 for k in "2345")
     assert items["2"].item_pago_original == "232.1.1"
 
 
 def test_el_contractual_total_de_la_corrida(tmp_path):
-    assert _leer(tmp_path).conciliacion["contractual"] == 10334913197
+    # Antes 10.334.913.197 con el Rutinario CON AIU: baja (247377166 - 224888333) x 41.
+    assert _leer(tmp_path).conciliacion["contractual"] == 9412871044
 
 
-def test_rutinario_sin_hoja_entra_con_su_valor_con_aiu(tmp_path):
+def test_rutinario_sin_hoja_entra_sin_su_aiu(tmp_path):
     lec = _leer(tmp_path)
     rut = _por_item(lec)["1"]
-    assert rut.precio_contractual == 247377166
-    assert rut.precio_contractual_sin_aiu == 0
-    assert rut.aiu_incluido_pct == 0.1
+    # 247377166 / 1,10 = 224888332,73 -> 224888333 (al peso).
+    assert rut.precio_contractual == 224888333
+    assert rut.precio_contractual_sin_aiu == 224888333
+    assert not hasattr(rut, "aiu_incluido_pct")
     assert rut.item_pago_original == ""
-    assert [(a.tipo, a.fila) for a in lec.advertencias] == [("contractual_con_aiu", 20)]
+    assert [(a.tipo, a.fila) for a in lec.advertencias] == [("aiu_descontado", 20)]
+    assert lec.advertencias[0].detalle == (
+        "Consecutivo 1 (MANTENIMIENTO RUTINARIO): no tiene hoja de APU y su valor en "
+        "el pliego incluye AIU 10 %. Entra sin AIU (valor ÷ 1,10); revísalo, no sale "
+        "de un APU.")
 
 
 def test_rutinario_con_hoja_usa_la_regla_normal(tmp_path):
@@ -56,8 +61,8 @@ def test_rutinario_con_hoja_usa_la_regla_normal(tmp_path):
     caps[0]["filas"] = [("act", 1, "700.1", None, None, 41, None)]
     lec = _leer(tmp_path, capitulos=caps)
     rut = _por_item(lec)["1"]
-    assert (rut.precio_contractual, rut.aiu_incluido_pct) == (2352, 0.0)
-    assert not any(a.tipo == "contractual_con_aiu" for a in lec.advertencias)
+    assert rut.precio_contractual == 2352
+    assert not any(a.tipo == "aiu_descontado" for a in lec.advertencias)
 
 
 def test_subcapitulos_en_dos_niveles(tmp_path):

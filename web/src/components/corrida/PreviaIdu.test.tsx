@@ -55,10 +55,13 @@ describe("PreviaIdu", () => {
 
   it("muestra el contractual sin AIU y la verificación, sin ninguna cifra con AIU", () => {
     render(<PreviaIdu {...props(BASE)} />);
-    expect(screen.getByText("Contractual (sin AIU) $123.871.215.068")).toBeTruthy();
+    expect(screen.getByText("Contractual sin AIU $123.871.215.068")).toBeTruthy();
     expect(screen.getByText("Verificación contra el Excel: OK.")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Contractual (sin AIU)" }))
+    expect(screen.getByRole("columnheader", { name: "Contractual sin AIU" }))
       .toBeTruthy();
+    // Título visible de la tabla, sin la coletilla del INVÍAS.
+    expect(screen.getByRole("table",
+      { name: "Lo que se compara contra tu costo: contractual sin AIU" })).toBeTruthy();
     expect(screen.getAllByRole("columnheader")).toHaveLength(4);
     expect(screen.queryByText(/con AIU|c\/AIU|s\/AIU/)).toBeNull();
   });
@@ -185,9 +188,11 @@ const INVIAS: PreviaPresupuesto = {
 describe("PreviaIdu · INVÍAS", () => {
   it("todo el contractual es sin AIU, también el del Rutinario", () => {
     render(<PreviaIdu {...props(INVIAS)} />);
-    expect(screen.getByText("Contractual (sin AIU) $9.407.735.794")).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: "Contractual (sin AIU)" }))
+    expect(screen.getByText("Contractual sin AIU $9.407.735.794")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Contractual sin AIU" }))
       .toBeTruthy();
+    expect(screen.getByRole("table", { name: "Lo que se compara contra tu costo: "
+      + "contractual sin AIU (costo directo de los APUs del pliego)" })).toBeTruthy();
   });
 
   it("lista los subcapítulos", () => {
@@ -204,10 +209,26 @@ describe("PreviaIdu · INVÍAS", () => {
 
   it("muestra las líneas básicas y el cierre hasta el valor total", () => {
     render(<PreviaIdu {...props(INVIAS)} />);
-    const tabla = screen.getByRole("table", { name: /verificación/i });
+    const tabla = screen.getByRole("table", { name: "Verificación de lectura: cifras tal "
+      + "como están en el Excel, con su AIU. No se usan para costear." });
     expect(tabla.textContent).toContain("Básico 1 · MANTENIMIENTO RUTINARIO");
     expect(tabla.textContent).toContain("TOTAL MANTENIMIENTO RUTINARIO");
     expect(tabla.textContent).toContain("$999.000.000");
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(
+      expect.arrayContaining(["Línea del Excel", "Subtotal escrito en el Excel",
+                              "Suma de los ítems leídos"]));
+  });
+
+  it("el cierre va debajo de su subtítulo, y sin cierre no hay subtítulo", () => {
+    const { unmount } = render(<PreviaIdu {...props(INVIAS)} />);
+    const filas = screen.getAllByRole("row").map((r) => r.textContent);
+    const i = filas.indexOf("Cierre del presupuesto (solo informativo)");
+    expect(i).toBeGreaterThan(-1);
+    expect(filas[i + 1]).toContain("VALOR TOTAL");
+    unmount();
+    render(<PreviaIdu {...props({
+      ...INVIAS, conciliacion: { ...INVIAS.conciliacion, cierre: [] } })} />);
+    expect(screen.queryByText("Cierre del presupuesto (solo informativo)")).toBeNull();
   });
 
   it("el IDU no muestra la tabla de verificación ni referencias", () => {

@@ -46,7 +46,7 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
         actividades. Filas ignoradas: {n(previa.filas_ignoradas)}.
       </p>
       <p className="mt-1 text-xs">
-        Contractual (sin AIU) {cop(previa.totales.contractual)}
+        Contractual sin AIU {cop(previa.totales.contractual)}
       </p>
       {(previa.referencias ?? 0) > 0 && (
         <p className="mt-1 text-[11px] text-muted-foreground">
@@ -106,15 +106,16 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
       {previa.capitulos.length > 0 && (
         <div className="mt-3 max-h-72 overflow-auto">
           <table className="w-full border-collapse text-[11px]">
-            <caption className="sr-only">
-              Capítulos detectados con su total contractual
+            <caption className="pb-1 text-left text-xs font-medium">
+              Lo que se compara contra tu costo: contractual sin AIU
+              {previa.formato === "invias_po" && " (costo directo de los APUs del pliego)"}
             </caption>
             <thead className="sticky top-0 bg-card">
               <tr>
                 <th scope="col" className="p-1 text-left">Capítulo</th>
                 <th scope="col" className="p-1 text-left">Nombre</th>
                 <th scope="col" className="p-1 text-right">Actividades</th>
-                <th scope="col" className="p-1 text-right">Contractual (sin AIU)</th>
+                <th scope="col" className="p-1 text-right">Contractual sin AIU</th>
               </tr>
             </thead>
             <tbody>
@@ -154,14 +155,15 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
       {(previa.conciliacion.capitulos?.length ?? 0) > 0 && (
         <div className="mt-3 max-h-72 overflow-auto">
           <table className="w-full border-collapse text-[11px]">
-            <caption className="sr-only">
-              Verificación de las líneas básicas y del cierre contra el Excel
+            <caption className="pb-1 text-left text-xs font-medium">
+              Verificación de lectura: cifras tal como están en el Excel, con su AIU. No
+              se usan para costear.
             </caption>
             <thead className="sticky top-0 bg-card">
               <tr>
-                <th scope="col" className="p-1 text-left">Renglón del Excel</th>
-                <th scope="col" className="p-1 text-right">Excel</th>
-                <th scope="col" className="p-1 text-right">Suma de la PO</th>
+                <th scope="col" className="p-1 text-left">Línea del Excel</th>
+                <th scope="col" className="p-1 text-right">Subtotal escrito en el Excel</th>
+                <th scope="col" className="p-1 text-right">Suma de los ítems leídos</th>
               </tr>
             </thead>
             <tbody>
@@ -183,6 +185,13 @@ export default function PreviaIdu({ previa, cargando, onAprobar, onCancelar,
                   ))}
                 </Fragment>
               ))}
+              {(previa.conciliacion.cierre?.length ?? 0) > 0 && (
+                <tr className="border-t">
+                  <td className="p-1 font-medium" colSpan={3}>
+                    Cierre del presupuesto (solo informativo)
+                  </td>
+                </tr>
+              )}
               {(previa.conciliacion.cierre ?? []).map((r) => (
                 <tr key={r.rotulo} className="border-t font-medium">
                   <td className="p-1">{r.rotulo}</td>

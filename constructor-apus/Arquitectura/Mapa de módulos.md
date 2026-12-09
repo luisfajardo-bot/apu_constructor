@@ -78,6 +78,7 @@ flowchart TD
 | `matching.py` | Matcher determinístico de actividades contra el catálogo de APUs. |
 | `pipeline.py` | Funciones de alto nivel que orquestan el pipeline completo. |
 | `presupuesto.py` | Lectura del Formulario 1 de Presupuesto Oficial del IDU, por capítulos. |
+| `presupuesto_invias.py` | Lector de la licitación del INVÍAS: la hoja PO (presupuesto oficial con precios) y |
 | `pricing.py` | Motor de precios determinístico. |
 | `privacy.py` | Frontera de privacidad de precios. |
 | `report.py` | Generación del cuadro resumen (salida en Excel). |

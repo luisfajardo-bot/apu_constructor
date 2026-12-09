@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 
 import openpyxl
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 
 from apu_tool.nucleo.models import AssembledApu, MatchStatus
 from apu_tool.dominio.report import (_MONEY, _PCT, _REND, _STATUS_LABEL, _TOTAL_FILL,
@@ -153,8 +153,9 @@ def escribir_hoja_capitulos(ws, apus: list[AssembledApu]) -> None:
     ws.freeze_panes = "A2"
 
     filas = resumen_por_capitulo(apus)
-    for c in filas:
-        ws.append([c["codigo"], c["nombre"], c["actividades"], c["con_apu"],
+
+    def escribir(c: dict, codigo: str, nombre: str, sangria: int = 0) -> None:
+        ws.append([codigo, nombre, c["actividades"], c["con_apu"],
                    c["sin_apu"], c["contractual"], c["contractual_sin_aiu"],
                    c["costo"], c["diferencia"], c["margen_pct"], c["cobertura"],
                    c["cobertura_valor"],
@@ -164,11 +165,20 @@ def escribir_hoja_capitulos(ws, apus: list[AssembledApu]) -> None:
             ws.cell(row=r, column=col).number_format = _MONEY
         for col in (10, 11, 12):
             ws.cell(row=r, column=col).number_format = _PCT
+        if sangria:
+            ws.cell(row=r, column=2).alignment = Alignment(indent=sangria)
         if not c["completo"]:
-            # El capítulo tiene actividades sin costear: el margen NO es definitivo y la
-            # fila se pinta para que no se lea como si lo fuera.
+            # Actividades sin costear: el margen NO es definitivo y la fila se pinta
+            # para que no se lea como si lo fuera.
             for col in range(1, len(_COLUMNAS_CAPITULO) + 1):
                 ws.cell(row=r, column=col).fill = _WARN_FILL
+
+    for c in filas:
+        escribir(c, c["codigo"], c["nombre"] + rotulo_con_aiu(c["con_aiu_pct"]))
+        # Los subcapítulos van sangrados bajo su capítulo y NO entran al GRAN TOTAL,
+        # que sigue sumando solo las filas de capítulo (`filas`).
+        for s in c["subcapitulos"]:
+            escribir(s, s["codigo"], s["nombre"], sangria=2)
 
     contractual = sum(c["contractual"] for c in filas)
     costo = sum(c["costo"] for c in filas)
@@ -194,6 +204,18 @@ def escribir_hoja_capitulos(ws, apus: list[AssembledApu]) -> None:
     _autosize(ws, dict(enumerate(anchos, start=1)))
 
 
+def _por_subcapitulo(apus: list[AssembledApu]) -> list[tuple]:
+    """[(rótulo, filas)] de un capítulo. Sin subtítulos: [(None, apus)], el desglose de
+    siempre. Con subtítulos, las filas antes del primero van en «(sin subcapítulo)»."""
+    if not any(a.item.subcapitulo_codigo for a in apus):
+        return [(None, apus)]
+    grupos: dict[str, list[AssembledApu]] = {}
+    for a in apus:
+        grupos.setdefault(a.item.subcapitulo_codigo, []).append(a)
+    return [(g[0].item.subcapitulo_nombre or SIN_SUBCAPITULO, g)
+            for g in grupos.values()]
+
+
 def _build_detalle(ws, grupos: dict[str, list[AssembledApu]]) -> None:
     headers = ["Ítem", "Descripción", "Und", "Cantidad",
                "P. Contractual", "P. Contractual sin AIU",
@@ -204,45 +226,53 @@ def _build_detalle(ws, grupos: dict[str, list[AssembledApu]]) -> None:
     _style_header(ws, 1, len(headers))
     ws.freeze_panes = "A2"
 
-    for cap, apus in grupos.items():
-        ws.append([cap])
-        cr = ws.max_row
-        ws.cell(row=cr, column=1).font = Font(bold=True)
-        for col in range(1, len(headers) + 1):
-            ws.cell(row=cr, column=col).fill = _TOTAL_FILL
-
-        for a in apus:
-            ws.append([
-                a.item.item, a.item.descripcion, a.unidad, a.item.cantidad,
-                a.item.precio_contractual, a.item.precio_contractual_sin_aiu,
-                a.costo_unitario, a.margen_unitario, a.margen_pct,
-                a.contractual_total, a.contractual_total_sin_aiu,
-                a.costo_total, a.margen_total,
-                _STATUS_LABEL.get(a.status, a.status),
-            ])
-            r = ws.max_row
-            ws.cell(row=r, column=4).number_format = _REND
-            for col in (5, 6, 7, 8, 10, 11, 12, 13):
-                ws.cell(row=r, column=col).number_format = _MONEY
-            ws.cell(row=r, column=9).number_format = _PCT
-            if alertas_costeo(a):
-                for col in range(1, len(headers) + 1):
-                    ws.cell(row=r, column=col).fill = _ALERT_FILL
-            elif a.status in (MatchStatus.REVIEW, MatchStatus.NEW):
-                for col in range(1, len(headers) + 1):
-                    ws.cell(row=r, column=col).fill = _WARN_FILL
-
-        sc = sum(a.contractual_total for a in apus)
-        sc_sin = sum(a.contractual_total_sin_aiu for a in apus)
-        sk = sum(a.costo_total for a in apus)
-        ws.append(["", f"Subtotal {cap}", "", "", "", "", "", "", "",
-                   sc, sc_sin, sk, sc - sk, ""])
+    def subtotal(rotulo: str, filas: list[AssembledApu]) -> None:
+        sc = sum(a.contractual_total for a in filas)
+        sc_sin = sum(a.contractual_total_sin_aiu for a in filas)
+        sk = sum(a.costo_total for a in filas)
+        ws.append(["", rotulo, "", "", "", "", "", "", "", sc, sc_sin, sk, sc - sk, ""])
         r = ws.max_row
         for col in (10, 11, 12, 13):
             cell = ws.cell(row=r, column=col)
             cell.number_format = _MONEY
             cell.font = Font(bold=True)
         ws.cell(row=r, column=2).font = Font(bold=True)
+
+    for cap, apus in grupos.items():
+        con_aiu = max((a.item.aiu_incluido_pct for a in apus), default=0.0)
+        ws.append([cap + rotulo_con_aiu(con_aiu)])
+        cr = ws.max_row
+        ws.cell(row=cr, column=1).font = Font(bold=True)
+        for col in range(1, len(headers) + 1):
+            ws.cell(row=cr, column=col).fill = _TOTAL_FILL
+
+        for sub, filas in _por_subcapitulo(apus):
+            if sub is not None:
+                ws.append(["", sub])
+                ws.cell(row=ws.max_row, column=2).font = Font(bold=True, italic=True)
+            for a in filas:
+                ws.append([
+                    a.item.item, a.item.descripcion, a.unidad, a.item.cantidad,
+                    a.item.precio_contractual, a.item.precio_contractual_sin_aiu,
+                    a.costo_unitario, a.margen_unitario, a.margen_pct,
+                    a.contractual_total, a.contractual_total_sin_aiu,
+                    a.costo_total, a.margen_total,
+                    _STATUS_LABEL.get(a.status, a.status),
+                ])
+                r = ws.max_row
+                ws.cell(row=r, column=4).number_format = _REND
+                for col in (5, 6, 7, 8, 10, 11, 12, 13):
+                    ws.cell(row=r, column=col).number_format = _MONEY
+                ws.cell(row=r, column=9).number_format = _PCT
+                if alertas_costeo(a):
+                    for col in range(1, len(headers) + 1):
+                        ws.cell(row=r, column=col).fill = _ALERT_FILL
+                elif a.status in (MatchStatus.REVIEW, MatchStatus.NEW):
+                    for col in range(1, len(headers) + 1):
+                        ws.cell(row=r, column=col).fill = _WARN_FILL
+            if sub is not None:
+                subtotal(f"Subtotal {sub}", filas)
+        subtotal(f"Subtotal {cap}", apus)
     anchos = [9, 46, 6, 12, 16, 20, 14, 14, 10, 18, 20, 16, 16, 12]
     todas = [a for filas in grupos.values() for a in filas]
     if not hay_columna_sin_aiu(todas):

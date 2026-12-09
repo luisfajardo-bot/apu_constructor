@@ -146,3 +146,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_composicion_version
 -- Sin índice secundario sobre (corrida_id, seq): `ux_composicion_version` ya lo cubre
 -- por prefijo izquierdo, y las dos únicas consultas del repo filtran por esas dos
 -- columnas y ordenan por `version`, que es exactamente su forma.
+
+-- Biblioteca de APUs de referencia (INVÍAS, Fase A). Una fuente = un pliego; sus APUs
+-- se escriben en la MISMA transacción. Append-only: un pliego con APUs distintos es
+-- otra huella, o sea otra fuente, y la vieja se conserva. LLEVA DINERO (costo directo,
+-- AIU, precios de cada componente): nunca va a la IA.
+CREATE TABLE IF NOT EXISTS referencia_fuente (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  entidad     TEXT NOT NULL,
+  tipo        TEXT NOT NULL,
+  clave       TEXT NOT NULL,
+  objeto      TEXT NOT NULL DEFAULT '',
+  region      TEXT NOT NULL DEFAULT '',
+  huella      TEXT NOT NULL,
+  cargado_por TEXT NOT NULL DEFAULT '',
+  creado_en   TEXT NOT NULL,
+  UNIQUE (entidad, tipo, clave, huella)
+);
+CREATE TABLE IF NOT EXISTS referencia_apu (
+  id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+  fuente_id            INTEGER NOT NULL REFERENCES referencia_fuente(id) ON DELETE CASCADE,
+  item                 TEXT NOT NULL,
+  descripcion          TEXT NOT NULL DEFAULT '',
+  unidad               TEXT NOT NULL DEFAULT '',
+  grupo_ajuste         TEXT NOT NULL DEFAULT '',
+  costo_directo        REAL NOT NULL,          -- crudo: el redondeo es de quien lo usa
+  aiu_json             TEXT,
+  precio_unitario      REAL,
+  componentes_ref_json TEXT NOT NULL,
+  UNIQUE (fuente_id, item)
+);

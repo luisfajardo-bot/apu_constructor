@@ -591,3 +591,17 @@ class RepositorioComposiciones(Protocol):
         una sería el N+1 de siempre. Devuelve el estado crudo; qué estados cuentan como
         "en curso" lo decide quien llama, no el repositorio."""
         ...
+
+
+@runtime_checkable
+class RepositorioReferencias(Protocol):
+    """Biblioteca de APUs de referencia (INVÍAS). Lleva dinero: nunca va a la IA."""
+
+    def guardar_fuente(self, fuente: dict, apus: list[dict]) -> int:
+        """Guarda la fuente y TODOS sus APUs en una transacción. Si ya existe la misma
+        (entidad, tipo, clave, huella), devuelve su id sin escribir nada."""
+        ...
+
+    def apu(self, fuente_id: int, item: str) -> Optional[dict]:
+        """El APU guardado (con `aiu` y `componentes_ref` ya parseados), o None."""
+        ...

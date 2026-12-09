@@ -165,6 +165,35 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_composicion_version
 -- por prefijo izquierdo, y las dos únicas consultas del repo filtran por esas dos
 -- columnas y ordenan por `version`, que es exactamente su forma.
 
+-- Biblioteca de APUs de referencia. Equivalente a las tablas de db/corridas.sql: una
+-- fuente por pliego, sus APUs en la misma transacción, append-only. LLEVA DINERO.
+CREATE TABLE IF NOT EXISTS corridas.referencia_fuente (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entidad     TEXT NOT NULL,
+    tipo        TEXT NOT NULL,
+    clave       TEXT NOT NULL,
+    objeto      TEXT NOT NULL DEFAULT '',
+    region      TEXT NOT NULL DEFAULT '',
+    huella      TEXT NOT NULL,
+    cargado_por TEXT NOT NULL DEFAULT '',
+    creado_en   TEXT NOT NULL,
+    UNIQUE (entidad, tipo, clave, huella)
+);
+CREATE TABLE IF NOT EXISTS corridas.referencia_apu (
+    id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    fuente_id            BIGINT NOT NULL
+                         REFERENCES corridas.referencia_fuente(id) ON DELETE CASCADE,
+    item                 TEXT NOT NULL,
+    descripcion          TEXT NOT NULL DEFAULT '',
+    unidad               TEXT NOT NULL DEFAULT '',
+    grupo_ajuste         TEXT NOT NULL DEFAULT '',
+    costo_directo        DOUBLE PRECISION NOT NULL,
+    aiu_json             TEXT,
+    precio_unitario      DOUBLE PRECISION,
+    componentes_ref_json TEXT NOT NULL,
+    UNIQUE (fuente_id, item)
+);
+
 -- Bootstrap "Sin clasificar" + backfill de corridas sin carpeta (idempotente).
 INSERT INTO corridas.carpeta (nombre, creada_en)
     SELECT 'Sin clasificar', to_char(now(), 'YYYY-MM-DD"T"HH24:MI:SS')

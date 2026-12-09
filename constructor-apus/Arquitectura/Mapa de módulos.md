@@ -55,7 +55,9 @@ flowchart TD
 | `pg/notas_pg.py` | Backend Postgres de notas (seguridad.nota). Espejo 1:1 de datos/notas_db.py. |
 | `pg/perfiles_pg.py` | Acceso Postgres a seguridad.perfiles. Implementa RepositorioPerfiles. Port de perfiles_db. |
 | `pg/precios_pg.py` | Backend Postgres de precios. Implementa RepositorioPrecios. |
+| `pg/referencias_pg.py` | Backend Postgres de la biblioteca de referencias. Implementa RepositorioReferencias. |
 | `precios_db.py` | Acceso a precios.db (SQLite): catálogo de insumos y libro de precios. |
+| `referencias_db.py` | Acceso a la biblioteca de APUs de referencia (vive en corridas.db). Implementa |
 | `repositorio.py` | Contratos de almacenamiento, separados por dominio. |
 | `seed.py` | Semillado (fuente de verdad): importa el Excel UNA vez a precios.db + apus.db. |
 

@@ -554,7 +554,8 @@ export default function Corrida() {
         className="grid gap-px rounded-lg border bg-muted/30 overflow-hidden"
         style={{ gridTemplateColumns: "repeat(4, 1fr)" }}
       >
-        <TotalStat label="Contractual" value={cop(totales.contractual)} />
+        <TotalStat label={data.rotulo_contractual ?? "Contractual"}
+                   value={cop(totales.contractual)} />
         <TotalStat label="Costo" value={cop(totales.costo)} />
         <TotalStat
           label="Margen"
@@ -631,6 +632,7 @@ export default function Corrida() {
         puedeEditar={puedeEditar}
         planAMedias={planAMedias}
         carpetaId={data.carpeta_id}
+        conReferencia={Boolean(data.origen?.referencia_fuente_id)}
         onComponer={(seq) => navigate(`/corridas/${corridaId}/componer/${seq}`, {
           state: { descripcion: data.items.find((f) => f.seq === seq)?.descripcion },
         })}

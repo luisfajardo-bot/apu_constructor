@@ -117,6 +117,13 @@ function estadoDeFila(it: ItemCuadro): string {
   return it.costo_manual ? "contractual" : it.status;
 }
 
+/** Capítulo y subcapítulo juntos, para filtrar y ordenar: el usuario escribe "2",
+ *  "PAVIMENTOS" o el nombre del subcapítulo y encuentra las mismas filas. */
+export function textoCapitulo(it: ItemCuadro): string {
+  return [it.capitulo_codigo, it.capitulo_nombre, it.subcapitulo_nombre]
+    .filter(Boolean).join(" ");
+}
+
 export function filtrar(items: ItemCuadro[], f: FiltrosColumna, soloRevision: boolean): ItemCuadro[] {
   return items.filter((it) => {
     if (soloRevision && !REVISABLE.has(it.status)) return false;
@@ -124,9 +131,8 @@ export function filtrar(items: ItemCuadro[], f: FiltrosColumna, soloRevision: bo
     if (f.unidad && it.unidad !== f.unidad) return false;
     if (!enRango(it.cantidad, f.cantidad)) return false;
     if (!contiene(it.item, f.item)) return false;
-    // Código y nombre juntos, igual que el filtro de APU: el usuario escribe "2" o
-    // "PAVIMENTOS" y encuentra las mismas filas.
-    if (!contiene(`${it.capitulo_codigo} ${it.capitulo_nombre}`, f.capitulo)) return false;
+    // Código, nombre y subcapítulo juntos, igual que el filtro de APU.
+    if (!contiene(textoCapitulo(it), f.capitulo)) return false;
     // "__sin__" es un centinela dentro del filtro de texto de APU, no un estado
     // aparte: el contador rojo de "sin APU" reusa la maquinaria de filtros que ya
     // existe (y el botón "Limpiar" lo apaga como a cualquier otro filtro).
@@ -154,7 +160,7 @@ function valorTexto(it: ItemCuadro, clave: ClaveColumna): string {
     case "descripcion": return it.descripcion;
     case "unidad": return it.unidad;
     case "item": return it.item;
-    case "capitulo": return `${it.capitulo_codigo} ${it.capitulo_nombre}`;
+    case "capitulo": return textoCapitulo(it);
     case "apu": return it.apu_codigo;
     case "status": return estadoDeFila(it);
     case "veredicto": return valorVeredicto(it);

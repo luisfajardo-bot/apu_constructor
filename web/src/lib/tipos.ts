@@ -278,6 +278,12 @@ export interface ItemCuadro {
    *  `precio_contractual`; en una vieja (idu-f1/1), `precio_contractual` es el CON AIU. */
   precio_contractual_sin_aiu: number;
   contractual_total_sin_aiu: number;
+  // --- INVÍAS: opcionales (los fixtures de pruebas no los traen) ---
+  /** "2.1"; vacío en IDU/plana o antes del primer subtítulo del capítulo. */
+  subcapitulo_codigo?: string;
+  subcapitulo_nombre?: string;
+  /** > 0 si el contractual de la fila YA trae AIU (el Rutinario del INVÍAS). */
+  aiu_incluido_pct?: number;
 }
 
 /** Una línea tal como la leyó el Excel, antes de armarse. */
@@ -481,6 +487,10 @@ export interface CorridaDetalle {
   capitulos: CapituloCorrida[];
   /** De dónde salió el presupuesto. `null` en corridas anteriores a la ruta IDU. */
   origen: OrigenCorrida | null;
+  /** Filas cuyo contractual ya trae AIU (AIU mezclado del INVÍAS). */
+  aiu_incluido?: number;
+  /** Rótulo del total contractual, decidido por el servidor. */
+  rotulo_contractual?: string;
   /** Solo en la respuesta de `igualarCostoAlContractual`. */
   igualadas?: number[];
   /** Seqs con contractual ≤ 0: no se tocan (regla "nada en $0"). */
@@ -933,7 +943,14 @@ export interface CapituloCorrida {
   cobertura_valor: number;
   /** false = hay actividades sin costear; el margen NO es definitivo. */
   completo: boolean;
+  /** INVÍAS: mismas métricas por subcapítulo; `[]` si el capítulo no tiene subtítulos. */
+  subcapitulos?: SubcapituloCorrida[];
+  /** > 0 si alguna fila del capítulo ya trae AIU. */
+  con_aiu_pct?: number;
 }
+
+/** Un subcapítulo: las mismas métricas del capítulo, calculadas por el backend. */
+export type SubcapituloCorrida = Omit<CapituloCorrida, "subcapitulos" | "con_aiu_pct">;
 
 /** Metadatos de importación de la corrida. */
 export interface OrigenCorrida {
@@ -947,7 +964,42 @@ export interface OrigenCorrida {
   confirmada_por?: string;
   capitulos?: number;
   actividades?: number;
+  /** INVÍAS: fuente de la biblioteca de referencias de esta corrida (sin FK). */
+  referencia_fuente_id?: number;
 }
+
+/** Un componente del APU de referencia del INVÍAS, con los campos de su grupo. */
+export interface ComponenteReferencia {
+  grupo: "equipo" | "material" | "transporte" | "mano_obra";
+  descripcion: string;
+  codigo_insumo: string;
+  valor: number;
+  tarifa_hora?: number;
+  rendimiento?: number;
+  es_porcentaje_mo?: boolean;
+  unidad?: string;
+  cantidad?: number;
+  precio?: number;
+  distancia?: number;
+  tarifa?: number;
+  trabajadores?: number;
+  jornal?: number;
+  prestaciones?: number;
+  jornal_total?: number;
+}
+
+/** APU de referencia de la licitación INVÍAS para una fila (lleva dinero: pantalla). */
+export interface ApuReferencia {
+  item: string;
+  descripcion: string;
+  unidad: string;
+  grupo_ajuste: string;
+  costo_directo: number;
+  aiu: { a: number; i: number; u: number };
+  precio_unitario: number;
+  componentes_ref: ComponenteReferencia[];
+}
+
 
 export interface DuenoNota {
   entidad: "insumo" | "apu";

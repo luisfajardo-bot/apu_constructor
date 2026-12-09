@@ -15,7 +15,8 @@ import SubApuBadge from "@/components/SubApuBadge";
 import BuscadorApu from "@/components/corrida/BuscadorApu";
 import CabeceraFiltros from "@/components/corrida/CabeceraFiltros";
 import DialogoArmarApu from "@/components/corrida/DialogoArmarApu";
-import { cop, pct } from "@/lib/moneda";
+import PanelReferencia from "@/components/corrida/PanelReferencia";
+import { conAiu, cop, pct } from "@/lib/moneda";
 import { etiquetaCalidadCruce } from "@/lib/calidadCruce";
 import {
   getItem, confirmar, confirmarLote, borrarLineas, aplicarSugerencias,
@@ -48,6 +49,9 @@ interface TablaItemsProps {
    *  cualquiera de los dos reventaría con "useHref() may be used only in the
    *  context of a <Router>". Quien navega es la página, que sí está dentro. */
   onComponer?: (seq: number) => void;
+  /** La corrida guardó fuente de referencias (INVÍAS): al desplegar una fila con ítem
+   *  de pago se muestra su «APU INVÍAS». */
+  conReferencia?: boolean;
 }
 
 /** ¿Esta línea puede componerse con IA?
@@ -82,6 +86,7 @@ export default function TablaItems({
   planAMedias = false,
   carpetaId = null,
   onComponer,
+  conReferencia = false,
 }: TablaItemsProps) {
   // Con `control`, el padre ya entrega las filas filtradas/ordenadas y controla
   // "Solo revisión". Sin `control` (modo vivo), se mantiene el filtro local de hoy.
@@ -543,7 +548,9 @@ export default function TablaItems({
                   {hayCapitulo && (
                     <TableCell className="text-[11px]">
                       {it.capitulo_codigo &&
-                        `${it.capitulo_codigo} · ${it.capitulo_nombre}`}
+                        `${it.capitulo_codigo} · ${it.capitulo_nombre}`
+                        + (it.subcapitulo_nombre ? ` › ${it.subcapitulo_nombre}` : "")
+                        + conAiu(it.aiu_incluido_pct)}
                     </TableCell>
                   )}
                   <TableCell className="text-xs font-mono text-muted-foreground">
@@ -639,6 +646,9 @@ export default function TablaItems({
                           carpetaId={carpetaId}
                           onCambioComposicion={() => recargarDetalle(it.seq)}
                         />
+                      )}
+                      {conReferencia && it.item_pago_original && (
+                        <PanelReferencia corridaId={corridaId} seq={it.seq} />
                       )}
                       </div>
                     </TableCell>

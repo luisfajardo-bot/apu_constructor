@@ -1,5 +1,6 @@
 import { apiGet, apiPost, apiDelete, authHeader, descargarArchivo, mensajeDeError, ErrorApi } from "@/api/client";
 import type {
+  ApuReferencia,
   AsignacionIA,
   StatusResponse,
   CorridaDetalle,
@@ -74,6 +75,12 @@ export function getCorrida(id: number): Promise<CorridaDetalle> {
 
 export function getItem(id: number, seq: number): Promise<DetalleItem> {
   return apiGet<DetalleItem>(`/corridas/${id}/items/${seq}`);
+}
+
+/** APU de referencia de la licitación para la fila (INVÍAS). 404 si la corrida no
+ *  guardó fuente o la fila no tiene ítem de pago con hoja de APU. */
+export function getReferencia(id: number, seq: number): Promise<ApuReferencia> {
+  return apiGet<ApuReferencia>(`/corridas/${id}/items/${seq}/referencia`);
 }
 
 export function confirmar(

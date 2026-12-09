@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import ResumenCapitulos from "@/components/corrida/ResumenCapitulos";
 import type { CapituloCorrida, Totales } from "@/lib/tipos";
 
@@ -85,5 +85,22 @@ describe("ResumenCapitulos", () => {
   it("no se dibuja cuando la corrida no tiene capítulos", () => {
     const { container } = pintar([]);
     expect(container.firstChild).toBeNull();
+  });
+
+  it("despliega los subcapítulos y rotula el capítulo con AIU", () => {
+    const caps: CapituloCorrida[] = [
+      { ...CAPS[0], con_aiu_pct: 0.1, subcapitulos: [] },
+      { ...CAPS[1], con_aiu_pct: 0,
+        subcapitulos: [{ ...CAPS[1], codigo: "2.1", nombre: "BASES", orden: 1,
+                         contractual: 555 }] },
+    ];
+    pintar(caps);
+    expect(screen.getByText("PRELIMINARES (con AIU 10 %)")).toBeTruthy();
+    expect(screen.queryByRole("button",
+      { name: "Ver subcapítulos de PRELIMINARES" })).toBeNull();
+    expect(screen.queryByText("BASES")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver subcapítulos de PAVIMENTOS" }));
+    expect(screen.getByText("BASES")).toBeTruthy();
+    expect(screen.getByText("$555")).toBeTruthy();
   });
 });

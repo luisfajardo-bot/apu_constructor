@@ -208,3 +208,12 @@ test("Estado: la fila igualada al contractual se ofrece, filtra y ordena como co
   // "Solo revisión" es negocio, no presentación: la contractual está confirmada.
   expect(filtrar(items, FILTROS_VACIOS, true)).toHaveLength(0);
 });
+
+test("el filtro de capítulo también encuentra el subcapítulo", () => {
+  const a = item({ seq: 1, capitulo_codigo: "2", capitulo_nombre: "PERIÓDICO",
+                   subcapitulo_nombre: "BASES" });
+  const b = item({ seq: 2, capitulo_codigo: "2", capitulo_nombre: "PERIÓDICO" });
+  expect(filtrar([a, b], { ...FILTROS_VACIOS, capitulo: "bases" }, false)).toEqual([a]);
+  expect(filtrar([a, b], { ...FILTROS_VACIOS, capitulo: "periodico" }, false))
+    .toEqual([a, b]);
+});

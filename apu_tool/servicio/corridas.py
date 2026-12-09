@@ -794,6 +794,8 @@ def _vista_item(ens: AssembledApu, seq: int, status: str,
         "subcapitulo_codigo": ens.item.subcapitulo_codigo,
         "subcapitulo_nombre": ens.item.subcapitulo_nombre,
         "item_pago_original": ens.item.item_pago_original,
+        # INVÍAS: el pliego no trae APU (la web pinta «GLOBAL»). Dato, no dinero.
+        "sin_apu_pliego": ens.item.sin_apu_pliego,
         "precio_contractual_sin_aiu": ens.item.precio_contractual_sin_aiu,
         "contractual_total_sin_aiu": ens.contractual_total_sin_aiu,
         "costo_unitario": ens.costo_unitario, "margen_unitario": ens.margen_unitario,

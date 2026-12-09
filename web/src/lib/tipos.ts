@@ -282,6 +282,8 @@ export interface ItemCuadro {
   /** "2.1"; vacío en IDU/plana o antes del primer subtítulo del capítulo. */
   subcapitulo_codigo?: string;
   subcapitulo_nombre?: string;
+  /** INVÍAS: el pliego no trae APU de esta actividad (se pinta «GLOBAL»). */
+  sin_apu_pliego?: boolean;
 }
 
 /** Una línea tal como la leyó el Excel, antes de armarse. */

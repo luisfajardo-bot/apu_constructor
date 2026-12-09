@@ -130,7 +130,8 @@ export function filtrar(items: ItemCuadro[], f: FiltrosColumna, soloRevision: bo
     if (!contiene(it.descripcion, f.descripcion)) return false;
     if (f.unidad && it.unidad !== f.unidad) return false;
     if (!enRango(it.cantidad, f.cantidad)) return false;
-    if (!contiene(it.item, f.item)) return false;
+    // INVÍAS: la celda muestra el ítem de pago y el consecutivo; se encuentra por los dos.
+    if (!contiene(`${it.item} ${it.item_pago_original ?? ""}`, f.item)) return false;
     // Código, nombre y subcapítulo juntos, igual que el filtro de APU.
     if (!contiene(textoCapitulo(it), f.capitulo)) return false;
     // "__sin__" es un centinela dentro del filtro de texto de APU, no un estado

@@ -331,6 +331,7 @@ class _RecorridoPO:
         item_pago = (item_pago_texto(crudo, _fmt(fila, c["item_pago"]))
                      if _es_numero(crudo) else _texto(crudo))
         vu = _to_float(_val(fila, c["valor_unitario"]))
+        sin_apu_pliego = False
         self.cap["suma_po"] += mul_redondeado(vu, float(cantidad))
         ref = self.refs.get(item_pago) if item_pago else None
         if ref is not None and ref["costo_directo"] > 0:
@@ -352,6 +353,7 @@ class _RecorridoPO:
             factor = 1 + self.cap["aiu"] / 100
             precio = mul_redondeado(vu / factor, 1)
             sin_aiu = precio
+            sin_apu_pliego = True
             divisor = f"{factor:.2f}".replace(".", ",")
             self.avisos.append(Advertencia(
                 "aiu_descontado", n,
@@ -369,7 +371,7 @@ class _RecorridoPO:
             capitulo_codigo=self.cap["codigo"], capitulo_nombre=self.cap["nombre"],
             subcapitulo_codigo=sub_cod, subcapitulo_nombre=sub_nom,
             item_pago_original=item_pago, fila_origen=n,
-            precio_contractual_sin_aiu=sin_aiu))
+            precio_contractual_sin_aiu=sin_aiu, sin_apu_pliego=sin_apu_pliego))
 
     def errores(self) -> list[str]:
         if not self.items:

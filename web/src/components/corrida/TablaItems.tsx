@@ -74,6 +74,31 @@ export function ofreceComponer(it: ItemCuadro, puedeEditar: boolean): boolean {
 
 const REVISABLE = new Set(["review", "new", "REVIEW", "NEW"]);
 
+/** Cómo se nombra la fila: en INVÍAS (corrida con referencias) el ítem de pago, porque
+ *  `item` es el consecutivo de la PO; en IDU `item` ya es el ítem de pago. */
+export function etiquetaItem(it: ItemCuadro, conReferencia: boolean): string {
+  return conReferencia && it.item_pago_original ? it.item_pago_original : it.item;
+}
+
+const textoSub = (it: ItemCuadro) =>
+  [it.subcapitulo_codigo, it.subcapitulo_nombre].filter(Boolean).join(" · ");
+
+/** Título que va ANTES de `it` si cambia el capítulo o el subcapítulo respecto de la
+ *  fila visible anterior. Solo el nombre: el frontend no suma dinero. */
+function tituloGrupo(
+  prev: ItemCuadro | undefined, it: ItemCuadro,
+): { texto: string; capitulo: boolean } | null {
+  if (!it.capitulo_codigo) return null;
+  const sub = textoSub(it);
+  if (!prev || prev.capitulo_codigo !== it.capitulo_codigo) {
+    return {
+      texto: `${it.capitulo_codigo} · ${it.capitulo_nombre}` + (sub ? ` › ${sub}` : ""),
+      capitulo: true,
+    };
+  }
+  return sub && sub !== textoSub(prev) ? { texto: sub, capitulo: false } : null;
+}
+
 type EstadoExpansion = DetalleItem | "cargando" | "error";
 
 export default function TablaItems({
@@ -254,7 +279,7 @@ export default function TablaItems({
         ...(turno ? { shift: turno } : {}),
       }]);
       onConfirmado(actualizada);
-      toast.success(`${codigo} asignado al ítem ${it.item}`);
+      toast.success(`${codigo} asignado al ítem ${etiquetaItem(it, conReferencia)}`);
       return true;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo aplicar la sugerencia.");
@@ -325,7 +350,7 @@ export default function TablaItems({
         // clave interna; se nombra por `item` (la columna que el usuario sí ve).
         const etiquetas = rechazadas.map((s) => {
           const it = items.find((x) => x.seq === s);
-          return it ? it.item : `#${s}`;
+          return it ? etiquetaItem(it, conReferencia) : `#${s}`;
         });
         toast.error(`Sin tocar por contractual en $0: ${etiquetas.join(", ")}`);
       }
@@ -392,6 +417,10 @@ export default function TablaItems({
       );
     }
   }
+
+  // Títulos de capítulo solo con el orden natural: ordenado por otra columna los
+  // grupos se rompen y el título mentiría.
+  const conTitulos = !control?.orden;
 
   // 1 chevron + 12 columnas de datos, más Capítulo cuando la corrida vino de un
   // presupuesto, Veredicto cuando hay alguno, Acciones cuando alguna fila ofrece
@@ -464,7 +493,7 @@ export default function TablaItems({
         {control ? (
           <CabeceraFiltros control={control} conSeleccion={seleccionable}
                            conVeredicto={hayVeredicto} conCapitulo={hayCapitulo}
-                           conAcciones={hayAcciones} />
+                           conAcciones={hayAcciones} conItemPago={conReferencia} />
         ) : (
           <TableHeader>
             <TableRow>
@@ -472,7 +501,9 @@ export default function TablaItems({
               <TableHead className="text-xs">Descripción</TableHead>
               <TableHead className="text-xs w-12">Und</TableHead>
               <TableHead className="text-xs w-20 text-right">Cantidad</TableHead>
-              <TableHead className="text-xs w-24">Ítem</TableHead>
+              <TableHead className="text-xs w-24">
+                {conReferencia ? "Ítem de pago" : "Ítem"}
+              </TableHead>
               {hayCapitulo && <TableHead className="text-xs w-32">Capítulo</TableHead>}
               <TableHead className="text-xs w-28">APU</TableHead>
               <TableHead className="text-xs w-20">Estado</TableHead>
@@ -491,16 +522,28 @@ export default function TablaItems({
           {visible.map((it, idx) => {
             const estado = expandido[it.seq];
             const abierto = estado !== undefined;
+            const titulo = conTitulos ? tituloGrupo(visible[idx - 1], it) : null;
 
             return (
               <Fragment key={it.seq}>
+                {/* Fila de título: <th> y no <td>, así no es una fila de datos (ni
+                    se marca, ni se expande, ni cuenta en «marcar todas»). */}
+                {titulo && (
+                  <TableRow className={`hover:bg-transparent ${titulo.capitulo ? "border-t-2" : ""}`}>
+                    <th colSpan={TOTAL_COLS} scope="colgroup"
+                        className={`py-1 text-left text-[11px] font-medium ${
+                          titulo.capitulo ? "px-2" : "pl-8 pr-2"}`}>
+                      {titulo.texto}
+                    </th>
+                  </TableRow>
+                )}
                 <TableRow className="hover:bg-muted/40 [&>td]:align-top">
                   {seleccionable && (
                     <TableCell className="w-8 px-1 py-1">
                       <input
                         type="checkbox"
                         className="cursor-pointer"
-                        aria-label={`Marcar ítem ${it.item}`}
+                        aria-label={`Marcar ítem ${etiquetaItem(it, conReferencia)}`}
                         checked={marcadas.has(it.seq)}
                         onChange={() => {}}
                         onClick={(e) => alternar(idx, it.seq, e.shiftKey)}
@@ -537,6 +580,17 @@ export default function TablaItems({
                         líneas, en celular baja a 240px y cabe sin scroll. */}
                     <div className="min-w-[240px] max-w-[420px] whitespace-normal
                                     break-words">
+                      {it.sin_apu_pliego && (
+                        <span
+                          className="mr-1 inline-flex items-center rounded border px-1.5 py-0.5
+                                     text-[10px] font-semibold leading-none uppercase
+                                     tracking-wide bg-gray-100 text-gray-600 border-gray-200"
+                          title={"El pliego no trae APU de esta actividad: cuesta lo que dice el contrato. "
+                            + "Iguala el costo al contractual o ponlo a mano."}
+                        >
+                          GLOBAL
+                        </span>
+                      )}
                       {it.descripcion}
                     </div>
                   </TableCell>
@@ -544,7 +598,12 @@ export default function TablaItems({
                   <TableCell className="text-xs text-right font-mono">
                     {it.cantidad.toLocaleString("es-CO")}
                   </TableCell>
-                  <TableCell className="text-xs font-mono">{it.item}</TableCell>
+                  <TableCell className="text-xs font-mono">
+                    {etiquetaItem(it, conReferencia)}
+                    {conReferencia && it.item_pago_original && (
+                      <span className="ml-1 text-[10px] text-muted-foreground">#{it.item}</span>
+                    )}
+                  </TableCell>
                   {hayCapitulo && (
                     <TableCell className="text-[11px]">
                       {it.capitulo_codigo &&

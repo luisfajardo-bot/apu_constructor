@@ -57,6 +57,7 @@ export default function CabeceraFiltros({
   conVeredicto = true,
   conCapitulo = false,
   conAcciones = false,
+  conItemPago = false,
 }: {
   control: ControlCorridaTabla;
   /** Layout: reserva la celda de la columna de checkboxes cuando la selección está activa. */
@@ -70,9 +71,12 @@ export default function CabeceraFiltros({
   /** true = alguna fila ofrece Componer: se reserva la celda de esa columna. No
    *  se filtra ni se ordena por ella (no es un dato de la línea, es un botón). */
   conAcciones?: boolean;
+  /** INVÍAS: la columna Ítem muestra el ítem de pago y se rotula así. */
+  conItemPago?: boolean;
 }) {
   const cols = COLS.filter((c) => (c.clave !== "veredicto" || conVeredicto)
-                                   && (c.clave !== "capitulo" || conCapitulo));
+                                   && (c.clave !== "capitulo" || conCapitulo))
+    .map((c) => (c.clave === "item" && conItemPago ? { ...c, label: "Ítem de pago" } : c));
   const flecha = (clave: ClaveColumna) =>
     control.orden?.clave === clave ? (control.orden.dir === "asc" ? "↑" : "↓") : "";
 

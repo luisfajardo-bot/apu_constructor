@@ -129,3 +129,4 @@ def test_cada_item_invias_trae_subcapitulo(tmp_path):
     assert (por_item["3"]["subcapitulo_codigo"], por_item["3"]["subcapitulo_nombre"]) == (
         "2.1", "BASES, SUBBASES Y AFIRMADOS")
     assert por_item["2"]["subcapitulo_codigo"] == ""
+    assert (por_item["1"]["sin_apu_pliego"], por_item["2"]["sin_apu_pliego"]) == (True, False)

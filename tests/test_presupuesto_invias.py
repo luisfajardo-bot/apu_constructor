@@ -56,6 +56,12 @@ def test_rutinario_sin_hoja_entra_sin_su_aiu(tmp_path):
         "de un APU.")
 
 
+def test_solo_el_rutinario_sin_hoja_es_sin_apu_pliego(tmp_path):
+    items = _por_item(_leer(tmp_path))
+    assert {k: i.sin_apu_pliego for k, i in items.items()} == {
+        "1": True, "2": False, "3": False, "4": False, "5": False}
+
+
 def test_rutinario_con_hoja_usa_la_regla_normal(tmp_path):
     caps = capitulos_base()
     caps[0]["filas"] = [("act", 1, "700.1", None, None, 41, None)]

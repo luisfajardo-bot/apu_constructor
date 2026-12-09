@@ -514,6 +514,11 @@ matching, modelo de IA, clasificación de precios.
   (la rehidratación ignora el `aiu_incluido_pct` que dejó en planes e ítems la versión
   anterior de esta rama). La verificación contra el Excel no cambia: usa los valores del
   pliego, con AIU. Medido: 062 da 95.742.850.488 y 064 da 101.837.422.936.
+  Esa fila sale con `LicitacionItem.sin_apu_pliego=True` (lo pone SOLO la rama del
+  `aiu_descontado`; dato, no dinero) y la tabla de la corrida le pinta «GLOBAL».
+  En una corrida con referencias la columna se rotula «Ítem de pago» y muestra
+  `item_pago_original` con el consecutivo de la PO (`item`) en tenue (`#1`); el filtro
+  encuentra por los dos (`TablaItems.tsx::etiquetaItem`). IDU no cambia.
   Los APUs de la licitación se guardan como
   **referencia** (`referencia_fuente` + `referencia_apu`, schema corridas, repo
   `datos/referencias_db.py` + `datos/pg/referencias_pg.py`) al crear la corrida

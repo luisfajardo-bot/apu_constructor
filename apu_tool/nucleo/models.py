@@ -283,6 +283,8 @@ class LicitacionItem:
     # igual. Ninguno viaja a la IA (`licitacion_item_to_dict` copia campos explícitos).
     subcapitulo_codigo: str = ""       # "2.1": capítulo + orden del subtítulo
     subcapitulo_nombre: str = ""       # "BASES, SUBBASES Y AFIRMADOS"
+    # El pliego no trae APU de esta actividad (INVÍAS: el Rutinario). Dato, no dinero.
+    sin_apu_pliego: bool = False
 
 
 def licitacion_item_desde_dict(d: dict) -> LicitacionItem:

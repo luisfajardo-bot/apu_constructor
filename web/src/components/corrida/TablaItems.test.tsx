@@ -996,3 +996,106 @@ test("la celda de capítulo muestra el subcapítulo", () => {
     { name: "2 · MANTENIMIENTO PERIÓDICO › BASES, SUBBASES Y AFIRMADOS" })).toBeTruthy();
   expect(screen.getByRole("cell", { name: "1 · MANTENIMIENTO RUTINARIO" })).toBeTruthy();
 });
+
+// ─── INVÍAS: ítem de pago, GLOBAL y filas de título ─────────────────────────
+
+const INVIAS = [
+  { ...ITEM, seq: 0, item: "7", item_pago_original: "232.1.1", descripcion: "Excavación",
+    capitulo_codigo: "2", capitulo_nombre: "MANTENIMIENTO PERIÓDICO" },
+  { ...ITEM, seq: 1, item: "8", item_pago_original: "600.2", descripcion: "Base granular",
+    capitulo_codigo: "2", capitulo_nombre: "MANTENIMIENTO PERIÓDICO",
+    subcapitulo_codigo: "2.1", subcapitulo_nombre: "EXCAVACIONES Y PRELIMINARES" },
+  { ...ITEM, seq: 2, item: "9", item_pago_original: "320.1", descripcion: "Subbase",
+    capitulo_codigo: "2", capitulo_nombre: "MANTENIMIENTO PERIÓDICO",
+    subcapitulo_codigo: "2.2", subcapitulo_nombre: "BASES, SUBBASES Y AFIRMADOS" },
+  { ...ITEM, seq: 3, item: "10", item_pago_original: "700.1", descripcion: "Señal vertical",
+    capitulo_codigo: "3", capitulo_nombre: "SEÑALIZACIÓN" },
+];
+
+const titulos = () => screen.queryAllByRole("columnheader")
+  .map((th) => th.textContent ?? "")
+  .filter((t) => /·/.test(t));
+
+test("INVÍAS: la columna muestra el ítem de pago y el consecutivo en tenue", () => {
+  render(<TablaConControl items={INVIAS} conReferencia />);
+  expect(screen.getByText("232.1.1")).toBeTruthy();
+  expect(screen.getByText("#7")).toBeTruthy();
+  expect(screen.getByLabelText("Ordenar por Ítem de pago")).toBeTruthy();
+  expect(screen.getByLabelText("Marcar ítem 232.1.1")).toBeTruthy();
+});
+
+test("IDU: la columna sigue mostrando el ítem, no el texto crudo", () => {
+  render(<TablaConControl items={[{ ...ITEM, item: "2.001", item_pago_original: "2,001-N" }]} />);
+  expect(screen.getByText("2.001")).toBeTruthy();
+  expect(screen.queryByText("2,001-N")).toBeNull();
+  expect(screen.getByLabelText("Ordenar por Ítem")).toBeTruthy();
+});
+
+test("INVÍAS: el filtro de la columna encuentra por ítem de pago o por consecutivo", () => {
+  render(<TablaConControl items={INVIAS} conReferencia />);
+  const filtro = screen.getByLabelText("Filtrar Ítem de pago");
+  fireEvent.change(filtro, { target: { value: "232.1" } });
+  expect(screen.getByText("Excavación")).toBeTruthy();
+  expect(screen.queryByText("Base granular")).toBeNull();
+  fireEvent.change(filtro, { target: { value: "8" } });
+  expect(screen.getByText("Base granular")).toBeTruthy();
+  expect(screen.queryByText("Excavación")).toBeNull();
+});
+
+test("GLOBAL sale solo en la fila que el pliego trae sin APU", () => {
+  render(<TablaConControl conReferencia items={[
+    { ...INVIAS[0], sin_apu_pliego: true },
+    { ...INVIAS[1], sin_apu_pliego: false },
+  ]} />);
+  const chips = screen.getAllByText("GLOBAL");
+  expect(chips).toHaveLength(1);
+  expect(chips[0].getAttribute("title")).toBe(
+    "El pliego no trae APU de esta actividad: cuesta lo que dice el contrato. "
+    + "Iguala el costo al contractual o ponlo a mano.");
+});
+
+test("con el orden natural hay un título por capítulo y por subcapítulo", () => {
+  render(<TablaConControl items={INVIAS} conReferencia />);
+  expect(titulos()).toEqual([
+    "2 · MANTENIMIENTO PERIÓDICO",
+    "2.1 · EXCAVACIONES Y PRELIMINARES",
+    "2.2 · BASES, SUBBASES Y AFIRMADOS",
+    "3 · SEÑALIZACIÓN",
+  ]);
+});
+
+test("un capítulo que empieza con subcapítulo lo nombra en el mismo título", () => {
+  render(<TablaConControl items={INVIAS.slice(1)} conReferencia />);
+  expect(titulos()[0]).toBe(
+    "2 · MANTENIMIENTO PERIÓDICO › 2.1 · EXCAVACIONES Y PRELIMINARES");
+});
+
+test("ordenar por otra columna quita los títulos", () => {
+  render(<TablaConControl items={INVIAS} conReferencia />);
+  fireEvent.click(screen.getByLabelText("Ordenar por Descripción"));
+  expect(titulos()).toEqual([]);
+});
+
+test("con filtro, los títulos se calculan sobre las filas visibles", () => {
+  render(<TablaConControl items={INVIAS} conReferencia />);
+  fireEvent.change(screen.getByLabelText("Filtrar Descripción"), { target: { value: "ba" } });
+  // Quedan Base granular (2.1) y Subbase (2.2): el primer grupo visible conserva el
+  // nombre de su capítulo aunque la fila que lo abría (Excavación) no se vea.
+  expect(screen.queryByText("Excavación")).toBeNull();
+  expect(titulos()).toEqual([
+    "2 · MANTENIMIENTO PERIÓDICO › 2.1 · EXCAVACIONES Y PRELIMINARES",
+    "2.2 · BASES, SUBBASES Y AFIRMADOS",
+  ]);
+});
+
+test("una corrida sin capítulos no pinta títulos", () => {
+  render(<TablaConControl items={itemsCuatro()} />);
+  expect(titulos()).toEqual([]);
+});
+
+test("marcar todas no cuenta las filas de título", async () => {
+  render(<TablaConControl items={INVIAS} conReferencia />);
+  fireEvent.click(screen.getByLabelText(/Marcar todas las líneas/i));
+  expect(await screen.findByText(/4 líneas marcadas/i)).toBeTruthy();
+  expect(screen.getAllByRole("checkbox", { name: /^Marcar ítem/ })).toHaveLength(4);
+});

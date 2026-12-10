@@ -11,11 +11,12 @@ Propone; no asigna. Asignar es de la persona (servicio/equivalencias.py).
 from __future__ import annotations
 
 from collections import defaultdict
+from difflib import SequenceMatcher
 from dataclasses import dataclass
 from typing import Optional
 
 from apu_tool.nucleo.models import LicitacionItem
-from apu_tool.nucleo.relevancia import _tokens as _tokens_rel, normalize, similarity
+from apu_tool.nucleo.relevancia import _tokens as _tokens_rel, normalize
 from apu_tool.nucleo.texto import normalizar
 
 PALABRAS_VACIAS = frozenset(p.upper() for p in (
@@ -86,10 +87,48 @@ class IndiceBiblioteca:
         # Para la cota de `similarity`: nombre normalizado y sus tokens de relevancia.
         self._norm = [normalize(a.nombre) for a in apus]
         self._tok_rel = [_tokens_rel(a.nombre) for a in apus]
+        self._sm: dict[int, SequenceMatcher] = {}      # difflib por APU, perezoso
         self._por_token: dict[str, set[int]] = defaultdict(set)
         for i, (tn, tcs) in enumerate(zip(self._tok_nombre, self._tok_comp)):
             for t in tn.union(*tcs):
                 self._por_token[t].add(i)
+        # token -> (APU, tokens del componente) de cada componente que lo trae: un
+        # jaccard >= 0.5 exige algún token en común, así que basta mirar estos.
+        self._comp_por_token: dict[str, list[tuple[int, frozenset]]] = defaultdict(list)
+        for i, tcs in enumerate(self._tok_comp):
+            for tc in tcs:
+                for t in tc:
+                    self._comp_por_token[t].append((i, tc))
+
+    def _hits(self, rc: list[frozenset], shift: str) -> dict[int, int]:
+        """APU -> cuántos materiales INVÍAS tienen algún componente suyo con jaccard >= 0.5."""
+        hits: dict[int, int] = defaultdict(int)
+        for c in rc:
+            vistos: set[int] = set()
+            for t in c:
+                for i, x in self._comp_por_token.get(t, ()):
+                    if (i not in vistos and self.apus[i].shift == shift
+                            and jaccard(c, x) >= 0.5):
+                        vistos.add(i)
+            for i in vistos:
+                hits[i] += 1
+        return hits
+
+    def _similitud(self, nd: str, i: int, jr: float) -> float:
+        """`relevancia.similarity(descripcion, nombre del APU i)` con el trabajo de difflib
+        sobre el nombre del APU (seq2) reutilizado entre renglones. Mismo valor: el orden
+        de los argumentos del SequenceMatcher es el de `similarity`."""
+        nb = self._norm[i]
+        if not nd or not nb:
+            return 0.0
+        if nd == nb:
+            return 1.0
+        sm = self._sm.get(i)
+        if sm is None:
+            sm = self._sm[i] = SequenceMatcher(None)
+            sm.set_seq2(nb)
+        sm.set_seq1(nd)
+        return 0.4 * sm.ratio() + 0.6 * jr
 
     def candidatos(self, descripcion: str, unidad: str, componentes: list[dict],
                    shift: str, top: int = 3) -> list[dict]:
@@ -104,17 +143,18 @@ class IndiceBiblioteca:
         # caro) solo mientras la cota todavía pueda entrar al top. La cota de
         # `similarity` es exacta en sus tokens y usa `real_quick_ratio` (≥ ratio) en la
         # secuencia, así que el resultado es el del escaneo completo.
+        hits_de = self._hits(rc, shift)
         baratos = []
         for i in pre:
             a = self.apus[i]
             if a.shift != shift:
                 continue
             jac = jaccard(rt, self._tok_nombre[i])
-            hits = sum(1 for c in rc if any(jaccard(c, x) >= 0.5
-                                            for x in self._tok_comp[i]))
+            hits = hits_de.get(i, 0)
             comp = hits / len(rc) if rc else 0.0
             und = 1.0 if unidad_norm(a.unidad) == ru else 0.0
             nb, tb = self._norm[i], self._tok_rel[i]
+            jr = 1.0
             if nd == nb:
                 sim_max = 1.0
             else:
@@ -123,18 +163,44 @@ class IndiceBiblioteca:
                 jr = len(td & tb) / len(td | tb) if td and tb else 0.0
                 sim_max = 0.4 * rqr + 0.6 * jr
             cota = 0.45 * (0.5 * sim_max + 0.5 * jac) + 0.40 * comp + 0.15 * und
-            baratos.append((cota, i, jac, hits, comp, und))
+            baratos.append((cota, i, jac, hits, comp, und, jr))
         baratos.sort(key=lambda b: -b[0])
         mejores: list[tuple] = []
-        for cota, i, jac, hits, comp, und in baratos:
-            if len(mejores) >= top and cota < mejores[-1][0]:
-                break
+
+        def evaluar(i, jac, hits, comp, und, jr):
             a = self.apus[i]
-            nombre = 0.5 * similarity(descripcion, a.nombre) + 0.5 * jac
+            nombre = 0.5 * self._similitud(nd, i, jr) + 0.5 * jac
             puntaje = 0.45 * nombre + 0.40 * comp + 0.15 * und
             mejores.append((puntaje, a.codigo, nombre, hits, und, a))
             mejores.sort(key=lambda m: (-m[0], m[1]))
             del mejores[top:]
+
+        # Con el top ya lleno, una segunda cota más ajustada (`quick_ratio` >= ratio y
+        # más barata) ordena a los que quedan: se evalúan primero los de cota mayor, el
+        # top sube rápido y el resto cae por cota sin llegar a difflib. Un empate de
+        # cota NO se salta (`<`), así que el orden de empates sigue siendo el de siempre.
+        sm = SequenceMatcher(None)
+        sm.set_seq2(nd)
+        pendientes = []
+        for cota, i, jac, hits, comp, und, jr in baratos:
+            if len(mejores) < top:
+                evaluar(i, jac, hits, comp, und, jr)
+                continue
+            if cota < mejores[-1][0]:
+                break
+            if nd == self._norm[i]:
+                cota2 = cota
+            else:
+                sm.set_seq1(self._norm[i])
+                cota2 = (0.45 * (0.5 * (0.4 * sm.quick_ratio() + 0.6 * jr) + 0.5 * jac)
+                         + 0.40 * comp + 0.15 * und)
+            if cota2 >= mejores[-1][0]:
+                pendientes.append((cota2, i, jac, hits, comp, und, jr))
+        pendientes.sort(key=lambda p: -p[0])
+        for cota2, i, jac, hits, comp, und, jr in pendientes:
+            if cota2 < mejores[-1][0]:
+                break
+            evaluar(i, jac, hits, comp, und, jr)
         return [{"apu_codigo": a.codigo, "apu_nombre": a.nombre, "unidad": a.unidad,
                  "turno": a.shift, "puntaje": round(p, 4),
                  "por_que": _por_que(n, h, len(rc), u == 1.0),

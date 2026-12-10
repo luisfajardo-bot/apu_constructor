@@ -53,10 +53,10 @@ directa que usa el IDU (`codigo_sugerido`) no sirve.
 5. Código del APU creado: `INV-` + ítem de pago (`INV-320.1.1`; segunda versión
    `INV-320.1.1-2`).
 
-## Puntos por defecto, pendientes de confirmar con el usuario
+## Puntos por defecto (confirmados por el usuario el 2026-12-10)
 
-La revisión encontró choques que decide el usuario. El spec usa estos valores por defecto
-hasta que diga otra cosa:
+La revisión encontró choques que decidía el usuario. Los cuatro valores quedaron
+confirmados tal cual:
 
 - **D-a. El borrador lleva el precio de NUESTRO catálogo** (lista Principal), igual que
   cualquier `ApuDetalle`, para que el diálogo de alta calcule costo y total en vivo. La
@@ -74,9 +74,9 @@ hasta que diga otra cosa:
 
 ## Datos
 
-Dos tablas nuevas, compartidas por todas las licitaciones INVÍAS, en el mismo repo de
-dominio que las referencias (`datos/referencias_db.py` + `datos/pg/referencias_pg.py`,
-`corridas.db` / schema `corridas`, creadas con `CREATE TABLE IF NOT EXISTS` desde
+Dos tablas nuevas, compartidas por todas las licitaciones INVÍAS, en un repo propio
+(`datos/equivalencias_db.py` + `datos/pg/equivalencias_pg.py`, `alm.equivalencias`; no en
+el de referencias, que lleva dinero y este no), en `corridas.db` / schema `corridas`, creadas con `CREATE TABLE IF NOT EXISTS` desde
 `db/corridas.sql` y su espejo Postgres). **No llevan dinero.**
 
 **`equivalencia_apu`**
@@ -168,10 +168,12 @@ unidad      = 1 si las unidades normalizadas coinciden
 ```
 
 Tokens: `nucleo/relevancia.normalize`, separado por espacios, sin tokens de 1 carácter y
-sin las palabras vacías `de la el en y para con del por a los las tipo incluye un una o
-e x m m3 m2 kg und`. Unidades equivalentes: `m` = `ml` = `mt`; `u` = `un` = `und`;
-`m3` = `mt3` = `m³`; `m2` = `mt2` = `m²`; `kg`. Son las del script que produjo las
-mediciones (`scratchpad/scripts/equiv_composicion.py`), y la regresión depende de ellas.
+sin las palabras vacías `DE LA EL EN Y PARA CON DEL POR A LOS LAS TIPO INCLUYE UN UNA O
+E X M M3 M2 KG UND` (en mayúsculas: `normalize` devuelve mayúsculas). Unidades
+equivalentes, comparadas tras `normalizar(u).replace(" ", "")`: `M` = `ML` = `MT`;
+`U` = `UN` = `UND`; `M3` = `MT3`; `M2` = `MT2`. Sin `m³`/`m²`: `normalizar` borra el
+superíndice y `m³` quedaría como `M`. Son las del script corregido que produjo las
+mediciones (`scratchpad/scripts/equiv_v2.py`), y la regresión depende de ellas.
 
 Devuelve los 3 mejores con su desglose («nombre 0,50 · materiales 2 de 4 · unidad
 igual»). No hay umbral de asignación: todo es propuesta. Una equivalencia guardada que
@@ -318,7 +320,7 @@ matcher; el diálogo la marca.
 | método | ruta | rol |
 |---|---|---|
 | GET | `/api/corridas/{id}/equivalencias-invias` | consulta — propuestas de APUs e insumos |
-| POST | `/api/corridas/{id}/equivalencias-invias/apu` | editor — `{item_pago, descripcion, unidad, apu_codigo}` o `{…, sin_equivalente: true}`, más `masivo: bool`; guarda y aplica; devuelve el renglón, las filas aplicadas y `salteadas` |
+| POST | `/api/corridas/{id}/equivalencias-invias/apu` | editor — `{equivalencias: [{item_pago, descripcion, unidad, apu_codigo, sin_equivalente}], masivo: bool}` (una tanda, un solo recosteo); guarda y aplica; devuelve `{guardadas, aplicadas, salteadas, corrida}` |
 | POST | `/api/corridas/{id}/equivalencias-invias/insumo` | editor — `{grupo, nombre, unidad, insumo_codigo, insumo_nombre, factor}` |
 | POST | `/api/corridas/{id}/equivalencias-invias/proponer-ia` | editor — `{tipo: "apus"|"insumos"}`, SSE; 503 sin llave |
 | GET | `/api/corridas/{id}/equivalencias-invias/borrador?item_pago=…` | editor — borrador del APU, o 409 con `insumos_faltantes` |
@@ -372,6 +374,9 @@ query (`450.2P`, `630.1.4.2`), no en la ruta.
 3. **Proponer con IA**, para APUs e insumos.
 
 Cada entrega con su suite verde y su prueba en navegador antes de pasar a la siguiente.
+La vista sin dinero (`presupuesto_invias.vista_sin_dinero`) pasa a la entrega 1: las
+propuestas de APU necesitan los nombres de materiales y equipos. Plan de la entrega 1:
+`docs/superpowers/plans/2026-12-10-invias-equivalencias-entrega-1.md`.
 
 ## Despliegue
 

@@ -366,7 +366,10 @@ export default function Corrida() {
         }),
       });
       const n = res.aplicadas.length;
-      toast.success(n === 1 ? "Equivalencia guardada; 1 línea asignada"
+      if (n === 0 && res.guardadas.length > 0
+          && res.guardadas.every((g) => g.estado === "sin_equivalente")) {
+        toast.success("Guardado como sin equivalente");
+      } else toast.success(n === 1 ? "Equivalencia guardada; 1 línea asignada"
         : `Equivalencia guardada; ${n} líneas asignadas`);
       if (res.salteadas.length > 0) {
         toast.warning(`${res.salteadas.length} `

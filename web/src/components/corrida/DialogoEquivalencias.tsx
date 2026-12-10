@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import BuscadorApu from "@/components/corrida/BuscadorApu";
@@ -34,6 +34,8 @@ function elegidoPorDefecto(r: RenglonEquivalencia): CandidatoEquivalencia | null
       ?? { apu_codigo: g.apu_codigo, apu_nombre: g.apu_nombre ?? "", unidad: "",
            turno: "", puntaje: 0, por_que: "guardada", unidad_igual: true };
   }
+  // «sin equivalente» es una decisión de la persona: no se propone nada encima.
+  if (r.estado === "sin_equivalente") return null;
   return r.candidatos[0] ?? null;
 }
 
@@ -48,11 +50,19 @@ export default function DialogoEquivalencias({
     () => new Map(previa.renglones.map((r) => [clave(r), elegidoPorDefecto(r)])));
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [buscando, setBuscando] = useState<string | null>(null);
-  // Tras confirmar, la previa vuelve con estados nuevos: se recalculan los elegidos
-  // de los renglones guardados y se limpian las marcas.
+  // Tras confirmar, la previa vuelve con estados nuevos: solo se recalculan (y se
+  // desmarcan) los renglones cuyo estado cambió; lo elegido a mano en los demás queda.
+  const previaAnterior = useRef(previa);
   useEffect(() => {
-    setElegidos(new Map(previa.renglones.map((r) => [clave(r), elegidoPorDefecto(r)])));
-    setMarcadas(new Set());
+    const antes = new Map(previaAnterior.current.renglones.map((r) => [clave(r), r.estado]));
+    previaAnterior.current = previa;
+    const cambiados = new Set(previa.renglones
+      .filter((r) => antes.get(clave(r)) !== r.estado).map(clave));
+    setElegidos((prev) => new Map(previa.renglones.map((r) => {
+      const k = clave(r);
+      return [k, cambiados.has(k) || !prev.has(k) ? elegidoPorDefecto(r) : prev.get(k) ?? null];
+    })));
+    setMarcadas((prev) => new Set([...prev].filter((k) => !cambiados.has(k))));
   }, [previa]);
 
   const entrada = (r: RenglonEquivalencia, sinEquivalente = false): EquivalenciaIn => ({
@@ -156,7 +166,9 @@ export default function DialogoEquivalencias({
                             {el.apu_codigo} — {el.apu_nombre}{el.unidad && ` [${el.unidad}]`}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">— sin propuesta</span>
+                          <span className="text-muted-foreground">
+                            {r.estado === "sin_equivalente" ? "— sin equivalente" : "— sin propuesta"}
+                          </span>
                         )}
                         {r.estado === "cambio" && r.anterior?.apu_codigo && (
                           <div className="text-muted-foreground">

@@ -3,6 +3,12 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import DialogoEquivalencias from "./DialogoEquivalencias";
 import type { PreviaEquivalencias, RenglonEquivalencia } from "@/lib/tipos";
 
+vi.mock("@/components/corrida/BuscadorApu", () => ({
+  default: ({ onElegir }: { onElegir: (a: unknown) => void }) => (
+    <button onClick={() => onElegir({ codigo: "9999", nombre: "APU A MANO", unidad: "M3",
+      turno: "DIURNO" })}>stub-elegir</button>),
+}));
+
 function renglon(over: Partial<RenglonEquivalencia> = {}): RenglonEquivalencia {
   return {
     item_pago: "320.1.1", descripcion: "SUBBASE GRANULAR CLASE A", unidad: "m3",
@@ -86,5 +92,47 @@ describe("DialogoEquivalencias", () => {
     expect(screen.queryByRole("button", { name: "Confirmar 320.1.1" })).toBeNull();
     const fila = screen.getByText("SUBBASE GRANULAR CLASE A").closest("tr")!;
     expect(within(fila).queryByRole("checkbox")).toBeNull();
+  });
+
+  it("sin_equivalente muestra «— sin equivalente» y no se puede confirmar", () => {
+    montar(previa([renglon({ estado: "sin_equivalente" })]));
+    expect(screen.getByText("— sin equivalente")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Confirmar 320.1.1" }) as HTMLButtonElement)
+      .disabled).toBe(true);
+  });
+
+  describe("nueva previa tras confirmar otro renglón", () => {
+    const dos = () => [renglon(), renglon({ item_pago: "330.1.1" })];
+    function remontar(onConfirmar = vi.fn()) {
+      const el = (p: PreviaEquivalencias) => (
+        <DialogoEquivalencias abierto previa={p} puedeEditar confirmando={false}
+          onConfirmar={onConfirmar} onCerrar={vi.fn()} />);
+      const r = render(el(previa(dos())));
+      return { r, el, onConfirmar };
+    }
+
+    it("conserva el APU elegido a mano en un renglón que no cambió", () => {
+      const { r, el, onConfirmar } = remontar();
+      fireEvent.click(screen.getByRole("button", { name: "Cambiar 320.1.1" }));
+      fireEvent.click(screen.getByText("stub-elegir"));
+      r.rerender(el(previa([renglon(), renglon({ item_pago: "330.1.1", estado: "guardada",
+        guardada: { apu_codigo: "4556", apu_nombre: "X", sin_equivalente: false,
+          descripcion: "SUBBASE GRANULAR CLASE A", unidad: "m3",
+          confirmado_por: "a", confirmado_en: "2026-12-10T10:00:00" } })])));
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar 320.1.1" }));
+      expect(onConfirmar.mock.calls[0][0][0].apu_codigo).toBe("9999");
+    });
+
+    it("conserva la marca de un renglón que no cambió", () => {
+      const { r, el } = remontar();
+      fireEvent.click(screen.getByLabelText("Marcar 320.1.1"));
+      fireEvent.click(screen.getByLabelText("Marcar 330.1.1"));
+      r.rerender(el(previa([renglon(), renglon({ item_pago: "330.1.1", estado: "guardada",
+        guardada: { apu_codigo: "4556", apu_nombre: "X", sin_equivalente: false,
+          descripcion: "SUBBASE GRANULAR CLASE A", unidad: "m3",
+          confirmado_por: "a", confirmado_en: "2026-12-10T10:00:00" } })])));
+      expect((screen.getByLabelText("Marcar 320.1.1") as HTMLInputElement).checked).toBe(true);
+      expect((screen.getByLabelText("Marcar 330.1.1") as HTMLInputElement).checked).toBe(false);
+    });
   });
 });

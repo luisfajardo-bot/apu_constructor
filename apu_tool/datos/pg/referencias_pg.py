@@ -65,3 +65,10 @@ class ReferenciasPg:
                 "SELECT * FROM corridas.referencia_apu WHERE fuente_id=%s AND item=%s",
                 (int(fuente_id), item)).fetchone()
         return _apu(r) if r else None
+
+    def apus_de_fuente(self, fuente_id: int) -> list[dict]:
+        with self.cx.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM corridas.referencia_apu WHERE fuente_id=%s ORDER BY id",
+                (int(fuente_id),)).fetchall()
+        return [_apu(r) for r in rows]

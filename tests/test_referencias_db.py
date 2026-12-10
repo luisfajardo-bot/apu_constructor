@@ -70,8 +70,17 @@ def caso_apu_inexistente(repo):
     assert repo.apu(fid + 1000, "232.1.1") is None
 
 
+def caso_apus_de_fuente(repo):
+    fid = repo.guardar_fuente(fuente(), [apu(), apu("700.1", descripcion="LÍNEAS")])
+    otra = repo.guardar_fuente(fuente(huella="c" * 64), [apu("999.1")])
+    assert [a["item"] for a in repo.apus_de_fuente(fid)] == ["232.1.1", "700.1"]
+    assert [a["item"] for a in repo.apus_de_fuente(otra)] == ["999.1"]
+    assert repo.apus_de_fuente(fid + otra + 1000) == []
+
+
 CASOS = [caso_guarda_y_lee, caso_idempotente, caso_otra_huella_es_otra_fuente,
-         caso_falla_a_mitad_no_deja_fuente, caso_apu_inexistente]
+         caso_falla_a_mitad_no_deja_fuente, caso_apu_inexistente,
+         caso_apus_de_fuente]
 
 
 @pytest.fixture()

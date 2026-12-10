@@ -605,3 +605,22 @@ class RepositorioReferencias(Protocol):
     def apu(self, fuente_id: int, item: str) -> Optional[dict]:
         """El APU guardado (con `aiu` y `componentes_ref` ya parseados), o None."""
         ...
+
+    def apus_de_fuente(self, fuente_id: int) -> list[dict]:
+        """Todos los APUs de la fuente (mismo formato que `apu`), por orden de alta.
+        Lista vacía si la fuente no existe."""
+        ...
+
+
+@runtime_checkable
+class RepositorioEquivalencias(Protocol):
+    """Equivalencias INVÍAS confirmadas por personas (ítem de pago -> APU). SIN dinero."""
+
+    def listar_apu(self) -> list[dict]:
+        """Todas las equivalencias de APU, ordenadas por ítem de pago e id."""
+        ...
+
+    def guardar_apu(self, eq: dict, conn=None) -> dict:
+        """Upsert por (item_pago, descripcion_norm, unidad_norm); devuelve la fila
+        guardada. Con `conn`, escribe en esa transacción (para la auditoría)."""
+        ...

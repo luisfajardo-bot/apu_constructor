@@ -84,3 +84,10 @@ class ReferenciasDB:
                 "SELECT * FROM referencia_apu WHERE fuente_id=? AND item=?",
                 (int(fuente_id), item)).fetchone()
         return _apu(r) if r else None
+
+    def apus_de_fuente(self, fuente_id: int) -> list[dict]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM referencia_apu WHERE fuente_id=? ORDER BY id",
+                (int(fuente_id),)).fetchall()
+        return [_apu(r) for r in rows]

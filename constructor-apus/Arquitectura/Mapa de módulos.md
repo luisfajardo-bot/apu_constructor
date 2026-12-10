@@ -108,6 +108,7 @@ flowchart TD
 | `consulta.py` | Chat de consulta, el lado CON dinero: reemplaza los marcadores que escribió la IA |
 | `corridas.py` | Lógica de la capa de servicio para las corridas (armado web). |
 | `dependencias.py` | Inyección de dependencias de la API: el Almacen vive en app.state. |
+| `equivalencias.py` | Equivalencias INVÍAS (ítem de pago -> APU nuestro): la previa del diálogo de la |
 | `esquemas.py` | DTOs del contrato HTTP. Las respuestas de cuadro/ítems se devuelven como dict. |
 | `insumos.py` | Lógica de servicio para la edición de insumos (precio + fuente). |
 | `insumos_ocultos.py` | Migración: oculta (no borra) del catálogo de insumos los códigos que son un eco |

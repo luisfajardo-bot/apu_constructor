@@ -1187,7 +1187,6 @@ def _propuestas_rebusqueda(alm: Almacen, meta, rows, solo_seqs=None):
     """
     indice = alm.apus.apu_index()
     matcher = Matcher(indice)
-    codigos = {c for c, _n, _s in indice}
     # Pares (código, turno) que existen HOY en la biblioteca. Sirve para el tamiz de
     # Fase 1 (Arreglo 1) y para acertarle al turno del precargado (Arreglo 2).
     pares = {(c, s) for c, _n, s in indice}
@@ -1208,10 +1207,11 @@ def _propuestas_rebusqueda(alm: Almacen, meta, rows, solo_seqs=None):
         candidatos[r.seq] = [{"apu_codigo": c.apu_codigo, "apu_nombre": c.apu_nombre,
                               "score": c.score, "motivo": c.motivo}
                              for c in result.candidatos]
-        # Misma regla que `assemble_item`: el código del presupuesto manda sobre el
-        # matcher. Una sola regla, no dos que se puedan separar.
-        if r.item.codigo_sugerido and r.item.codigo_sugerido in codigos:
-            propuesto = r.item.codigo_sugerido
+        # La misma regla que `assemble_item` (código del presupuesto o equivalencia
+        # INVÍAS): vive en un solo lugar, `Assembler.codigo_directo`.
+        directo = assembler.codigo_directo(r.item)
+        if directo:
+            propuesto = directo[0]
         elif result.status == MatchStatus.AUTO and result.elegido:
             propuesto = result.elegido.apu_codigo
         elif result.status == MatchStatus.REVIEW and result.candidatos:

@@ -61,6 +61,7 @@ _FORBIDDEN_KEYS = {
     # tarifas, jornales y la composición entera. `valor`, `precio` y
     # `precio_unitario` ya estaban arriba.
     "costo_directo", "tarifa", "tarifa_hora", "jornal", "jornal_total",
+    "prestaciones",  # columna de la hoja de APU INVÍAS (porcentaje sobre el jornal)
     "componentes_ref", "componentes_ref_json", "aiu_json",
 }
 

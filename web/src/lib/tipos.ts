@@ -1042,3 +1042,66 @@ export interface NotasPagina {
   limit: number;
   offset: number;
 }
+
+// ── Equivalencias INVÍAS (ítem de pago -> APU nuestro). Sin dinero. ──
+export interface CandidatoEquivalencia {
+  apu_codigo: string;
+  apu_nombre: string;
+  unidad: string;
+  turno: string;
+  puntaje: number;
+  por_que: string;
+  unidad_igual: boolean;
+}
+
+export interface EquivalenciaGuardada {
+  apu_codigo: string | null;
+  apu_nombre: string | null;
+  sin_equivalente: boolean;
+  descripcion: string;
+  unidad: string;
+  confirmado_por: string;
+  confirmado_en: string;
+}
+
+export type EstadoEquivalencia =
+  "guardada" | "propuesta" | "sin_equivalente" | "cambio" | "apu_borrado";
+
+export interface RenglonEquivalencia {
+  item_pago: string;
+  descripcion: string;
+  unidad: string;
+  capitulo_codigo: string;
+  capitulo_nombre: string;
+  subcapitulo_codigo: string;
+  subcapitulo_nombre: string;
+  seqs: number[];
+  estado: EstadoEquivalencia;
+  guardada: EquivalenciaGuardada | null;
+  anterior: EquivalenciaGuardada | null;
+  candidatos: CandidatoEquivalencia[];
+}
+
+export interface PreviaEquivalencias {
+  corrida_id: number;
+  editable: boolean;
+  renglones: RenglonEquivalencia[];
+}
+
+export interface EquivalenciaIn {
+  item_pago: string;
+  descripcion: string;
+  unidad: string;
+  apu_codigo: string | null;
+  sin_equivalente: boolean;
+}
+
+export interface ResultadoEquivalencias {
+  guardadas: {
+    item_pago: string; descripcion: string; unidad: string;
+    estado: EstadoEquivalencia; guardada: EquivalenciaGuardada;
+  }[];
+  aplicadas: number[];
+  salteadas: { seq: number; motivo: string }[];
+  corrida: CorridaDetalle;
+}

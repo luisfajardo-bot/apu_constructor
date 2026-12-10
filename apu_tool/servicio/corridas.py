@@ -1192,6 +1192,8 @@ def _propuestas_rebusqueda(alm: Almacen, meta, rows, solo_seqs=None):
     pares = {(c, s) for c, _n, s in indice}
     assembler = Assembler(alm, advisor=ApuAdvisor(enabled=False),
                           lista_id=meta.lista_precios_id)
+    # Evita que `codigo_directo` relea la biblioteca: ya tenemos el índice cargado.
+    assembler._codigos_apu_cache = {c for c, _n, _s in indice}
 
     # Fase 1: matchear y pre-filtrar por (código, turno). El turno definitivo lo
     # decide `_build` (puede caer a otro si el APU no existe en el del ítem), así que

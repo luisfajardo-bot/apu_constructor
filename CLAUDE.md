@@ -554,7 +554,12 @@ matching, modelo de IA, clasificación de precios.
   con otro APU (salvo el APU de la equivalencia que se reemplaza) y, en «Confirmar
   marcadas», composición en curso. La propuesta lee las referencias por
   `presupuesto_invias.vista_sin_dinero`, que cuenta la mano de obra como
-  `trabajadores ÷ rendimiento`: el jornal de la hoja es de la cuadrilla. Paso manual en
+  `trabajadores ÷ rendimiento`: el jornal de la hoja es de la cuadrilla. Confirmar
+  escribe la equivalencia (con su auditoría) y después asigna las filas en otra
+  transacción: si la asignación falla, la equivalencia queda guardada y volver a
+  confirmar repara (no lo «arregles» con un rollback silencioso). Una fila ya
+  `confirmed` con el mismo APU se saltea sin contarla: no se re-confirma, para no
+  borrarle la revisión. Paso manual en
   producción: `supabase/migrations/0010_equivalencias_rls.sql`. `seed --force` en
   Postgres se lleva las equivalencias (`DROP SCHEMA corridas`); en SQLite no.
   Spec: `docs/superpowers/specs/2026-12-09-invias-equivalencias-design.md`.

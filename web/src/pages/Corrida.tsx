@@ -530,9 +530,6 @@ export default function Corrida() {
                 : `Revisar ${nFilas} ${nFilas === 1 ? "línea" : "líneas"} con IA`}
             </Button>
           )}
-          {/* Fuera también en `armado_detenido`: mientras el plan esté a medias el
-              espacio de seq es del armador y el backend lo rechaza con un 400. Mejor
-              no ofrecer un botón que solo sabe fallar. */}
           {data.origen?.referencia_fuente_id && (
             <Button size="sm" variant="outline" disabled={cargandoEquivalencias}
               title={"Equivalencias ítem de pago INVÍAS → APU nuestro. Lo que confirmes "
@@ -541,6 +538,9 @@ export default function Corrida() {
               {cargandoEquivalencias ? "Cargando…" : "Equivalencias INVÍAS"}
             </Button>
           )}
+          {/* Fuera también en `armado_detenido`: mientras el plan esté a medias el
+              espacio de seq es del armador y el backend lo rechaza con un 400. Mejor
+              no ofrecer un botón que solo sabe fallar. */}
           {puedeEditar && !esActivar && !planAMedias && (
             <Button size="sm" variant="outline" disabled={rebuscando}
               title={"Vuelve a buscar APU para las líneas que no confirmaste, contra "

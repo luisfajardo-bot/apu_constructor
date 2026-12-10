@@ -84,6 +84,13 @@ def test_confirmar_guarda_aplica_y_audita(tmp_path):
     assert len(eventos) == 1
 
 
+def test_tanda_con_triple_repetido_se_rechaza_sin_guardar(tmp_path):
+    alm, cid = _corrida(tmp_path)
+    with pytest.raises(ValueError, match="repetido"):
+        svc.confirmar(alm, cid, [_eq(), _eq(apu="4489")], masivo=False, actor=None)
+    assert alm.equivalencias.listar_apu() == []
+
+
 def test_sin_equivalente_no_toca_filas(tmp_path):
     alm, cid = _corrida(tmp_path)
     antes = {f["seq"]: f["apu_codigo"] for f in corridas.vista_corrida(alm, cid)["items"]}

@@ -142,9 +142,13 @@ def confirmar(alm: Almacen, corrida_id: int, equivalencias: list[dict], masivo: 
                 if masivo else set())
     # Validar TODO antes de escribir nada: un APU inexistente no deja la tanda a medias.
     trabajo = []
+    vistas = set()
     for eq in equivalencias:
         clave = (str(eq["item_pago"]), normalizar(eq["descripcion"]),
                  normalizar(eq["unidad"]))
+        if clave in vistas:
+            raise ValueError(f"El ítem de pago {clave[0]} viene repetido en la tanda.")
+        vistas.add(clave)
         if clave not in grupos:
             raise ValueError(f"El ítem de pago {clave[0]} con esa descripción y unidad "
                              "no está en esta corrida.")
@@ -188,7 +192,9 @@ def confirmar(alm: Almacen, corrida_id: int, equivalencias: list[dict], masivo: 
                 salteadas.append({"seq": f.seq, "motivo": destino})
     vista = (corridas.confirmar_items(alm, corrida_id, sorted(asignaciones),
                                       asignaciones=asignaciones)
-             if asignaciones else corridas.vista_corrida(alm, corrida_id))
+             if asignaciones else None)
+    if vista is None:   # sin asignaciones, o filas borradas entre la lectura y la asignación
+        vista = corridas.vista_corrida(alm, corrida_id)
     return {
         "guardadas": [{"item_pago": c[0], "descripcion": g["descripcion"],
                        "unidad": g["unidad"],

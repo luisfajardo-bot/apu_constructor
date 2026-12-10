@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from apu_tool.nucleo.models import LicitacionItem
-from apu_tool.nucleo.relevancia import normalize, similarity
+from apu_tool.nucleo.relevancia import _tokens as _tokens_rel, normalize, similarity
 from apu_tool.nucleo.texto import normalizar
 
 PALABRAS_VACIAS = frozenset(p.upper() for p in (
@@ -83,6 +83,9 @@ class IndiceBiblioteca:
         self.apus = apus
         self._tok_nombre = [tokens(a.nombre) for a in apus]
         self._tok_comp = [[tokens(n) for n in a.componentes] for a in apus]
+        # Para la cota de `similarity`: nombre normalizado y sus tokens de relevancia.
+        self._norm = [normalize(a.nombre) for a in apus]
+        self._tok_rel = [_tokens_rel(a.nombre) for a in apus]
         self._por_token: dict[str, set[int]] = defaultdict(set)
         for i, (tn, tcs) in enumerate(zip(self._tok_nombre, self._tok_comp)):
             for t in tn.union(*tcs):
@@ -93,12 +96,14 @@ class IndiceBiblioteca:
         rt = tokens(descripcion)
         rc = _composicion_ref(componentes)
         ru = unidad_norm(unidad)
+        nd, td = normalize(descripcion), _tokens_rel(descripcion)
         pre: set[int] = set()
         for t in rt.union(*rc):
             pre |= self._por_token.get(t, set())
-        # Primero lo barato (jaccard, composición, unidad) con una cota superior del
-        # puntaje (similarity ≤ 1); `similarity` (difflib, lo caro) solo mientras la
-        # cota todavía pueda entrar al top. Mismo resultado que el escaneo completo.
+        # Primero lo barato, con una cota superior del puntaje; `similarity` (difflib, lo
+        # caro) solo mientras la cota todavía pueda entrar al top. La cota de
+        # `similarity` es exacta en sus tokens y usa `real_quick_ratio` (≥ ratio) en la
+        # secuencia, así que el resultado es el del escaneo completo.
         baratos = []
         for i in pre:
             a = self.apus[i]
@@ -109,7 +114,15 @@ class IndiceBiblioteca:
                                             for x in self._tok_comp[i]))
             comp = hits / len(rc) if rc else 0.0
             und = 1.0 if unidad_norm(a.unidad) == ru else 0.0
-            cota = 0.45 * (0.5 + 0.5 * jac) + 0.40 * comp + 0.15 * und
+            nb, tb = self._norm[i], self._tok_rel[i]
+            if nd == nb:
+                sim_max = 1.0
+            else:
+                tot = len(nd) + len(nb)
+                rqr = 2 * min(len(nd), len(nb)) / tot if tot else 0.0
+                jr = len(td & tb) / len(td | tb) if td and tb else 0.0
+                sim_max = 0.4 * rqr + 0.6 * jr
+            cota = 0.45 * (0.5 * sim_max + 0.5 * jac) + 0.40 * comp + 0.15 * und
             baratos.append((cota, i, jac, hits, comp, und))
         baratos.sort(key=lambda b: -b[0])
         mejores: list[tuple] = []

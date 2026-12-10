@@ -77,5 +77,4 @@ def test_los_pares_medidos_salen_de_primeros_y_rapido():
     dt = time.perf_counter() - t0
     for item, codigo in PARES.items():
         assert tops[item] and tops[item][0]["apu_codigo"] == codigo, (item, tops[item])
-    # ponytail: el brief pedia < 2 s; en esta maquina lenta mide 5-8 s. Cota floja, ver informe.
-    assert dt < 15.0, f"propuestas del 062 en {dt:.2f} s"
+    assert dt < 2.0, f"propuestas del 062 en {dt:.2f} s"

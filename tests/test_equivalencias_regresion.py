@@ -48,3 +48,34 @@ def test_la_vista_reconstruye_el_costo_directo(clave):
             else:
                 total += v["cantidad"] * _precio(c)
         assert total == pytest.approx(ref["costo_directo"], abs=0.05), ref["item"]
+
+
+import time
+
+from apu_tool import config
+from apu_tool.dominio.equivalencias_invias import indice_de_biblioteca
+
+PARES = {"320.1.1": "4556", "330.1.1": "4487", "460.1P": "7751", "661.1.3": "3978",
+         "701.1.1": "5241", "700.1P": "5225"}
+
+
+def _almacen_local():
+    if not Path(config.APUS_DB_PATH).is_file():
+        pytest.skip("sin data/apus.db local")
+    from apu_tool.datos.almacen import Almacen
+    return Almacen(config.PRECIOS_DB_PATH, config.APUS_DB_PATH, config.CORRIDAS_DB_PATH)
+
+
+def test_los_pares_medidos_salen_de_primeros_y_rapido():
+    lectura = _lectura("062")
+    alm = _almacen_local()
+    t0 = time.perf_counter()
+    indice, _nombres = indice_de_biblioteca(alm)
+    tops = {ref["item"]: indice.candidatos(ref["descripcion"], ref["unidad"],
+                                           vista_sin_dinero(ref), "DIURNO")
+            for ref in lectura.referencias}
+    dt = time.perf_counter() - t0
+    for item, codigo in PARES.items():
+        assert tops[item] and tops[item][0]["apu_codigo"] == codigo, (item, tops[item])
+    # ponytail: el brief pedia < 2 s; en esta maquina lenta mide 5-8 s. Cota floja, ver informe.
+    assert dt < 15.0, f"propuestas del 062 en {dt:.2f} s"

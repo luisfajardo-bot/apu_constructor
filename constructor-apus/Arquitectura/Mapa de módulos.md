@@ -77,6 +77,7 @@ flowchart TD
 | `consulta_chat.py` | Chat de consulta: preguntas de precios y totales sin que la IA vea dinero. |
 | `cruce.py` | Resolución del cruce insumo-de-APU -> insumo-de-catálogo, por código + nombre. |
 | `entrada.py` | Qué lector le toca a cada entidad. El ÚNICO punto de despacho. |
+| `equivalencias_invias.py` | Equivalencias INVÍAS: ítem de pago -> APU nuestro. Propuestas determinísticas. |
 | `integridad.py` | Chequeo de integridad del vínculo APU -> insumo (que cruza las dos bases). |
 | `licitacion.py` | Lectura de la lista de licitación (entrada) y generación de un ejemplo. |
 | `matching.py` | Matcher determinístico de actividades contra el catálogo de APUs. |

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import BuscadorApu from "@/components/corrida/BuscadorApu";
+import ComparacionInsumos from "@/components/corrida/ComparacionInsumos";
 import type {
   CandidatoEquivalencia, EquivalenciaIn, EstadoEquivalencia, PreviaEquivalencias,
   RenglonEquivalencia,
@@ -50,6 +51,8 @@ export default function DialogoEquivalencias({
     () => new Map(previa.renglones.map((r) => [clave(r), elegidoPorDefecto(r)])));
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
   const [buscando, setBuscando] = useState<string | null>(null);
+  // Renglones desplegados: las dos composiciones lado a lado, para revisar antes de confirmar.
+  const [desplegados, setDesplegados] = useState<Set<string>>(new Set());
   // Tras confirmar, la previa vuelve con estados nuevos: solo se recalculan (y se
   // desmarcan) los renglones cuyo estado cambió; lo elegido a mano en los demás queda.
   const previaAnterior = useRef(previa);
@@ -70,6 +73,14 @@ export default function DialogoEquivalencias({
     apu_codigo: sinEquivalente ? null : (elegidos.get(clave(r))?.apu_codigo ?? null),
     sin_equivalente: sinEquivalente,
   });
+
+  function desplegar(k: string) {
+    setDesplegados((prev) => {
+      const s = new Set(prev);
+      if (s.has(k)) s.delete(k); else s.add(k);
+      return s;
+    });
+  }
 
   function alternar(k: string) {
     setMarcadas((prev) => {
@@ -143,7 +154,16 @@ export default function DialogoEquivalencias({
                             checked={marcadas.has(k)} onChange={() => alternar(k)} />
                         </td>
                       )}
-                      <td className={`${td} font-mono`}>{r.item_pago}</td>
+                      <td className={`${td} font-mono whitespace-nowrap`}>
+                        <button type="button" className="mr-1 text-muted-foreground hover:text-foreground"
+                          aria-expanded={desplegados.has(k)}
+                          aria-label={`Ver insumos ${r.item_pago}`}
+                          title="Ver lo que incluye cada APU"
+                          onClick={() => desplegar(k)}>
+                          {desplegados.has(k) ? "▾" : "▸"}
+                        </button>
+                        {r.item_pago}
+                      </td>
                       <td className={`${td} max-w-[20rem]`}>
                         <div>{r.descripcion}</div>
                         <div className="text-muted-foreground">
@@ -200,6 +220,15 @@ export default function DialogoEquivalencias({
                         </td>
                       )}
                     </tr>
+                    {desplegados.has(k) && (
+                      <tr className="bg-muted/20">
+                        <td colSpan={columnas} className="px-2">
+                          <ComparacionInsumos corridaId={previa.corrida_id}
+                            itemPago={r.item_pago} apuCodigo={el?.apu_codigo ?? null}
+                            turno={el?.turno ?? ""} />
+                        </td>
+                      </tr>
+                    )}
                   </Fragment>
                 );
               })}

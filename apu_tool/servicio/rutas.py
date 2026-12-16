@@ -656,6 +656,21 @@ def get_equivalencias(cid: int, alm: Almacen = Depends(get_almacen),
     return v
 
 
+@router.get("/corridas/{cid}/equivalencias-invias/comparar")
+def comparar_equivalencia(cid: int, item_pago: str, apu_codigo: str,
+                          turno: str = "DIURNO", alm: Almacen = Depends(get_almacen),
+                          _: object = Depends(requiere_rol("consulta"))):
+    """Composición del APU INVÍAS y del APU nuestro lado a lado, con lo que casa
+    marcado, para revisar antes de confirmar. No escribe. Sin dinero."""
+    try:
+        v = equivalencias_svc.comparar(alm, cid, item_pago, apu_codigo, turno)
+    except equivalencias_svc.SinReferencias:
+        raise HTTPException(status_code=404, detail=_SIN_REFERENCIAS)
+    if v is None:
+        raise HTTPException(status_code=404, detail="Corrida no encontrada.")
+    return v
+
+
 @router.post("/corridas/{cid}/equivalencias-invias/apu")
 def confirmar_equivalencias(cid: int, body: ConfirmarEquivalenciasIn,
                             alm: Almacen = Depends(get_almacen),

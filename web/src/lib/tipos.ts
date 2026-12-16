@@ -1105,3 +1105,14 @@ export interface ResultadoEquivalencias {
   salteadas: { seq: number; motivo: string }[];
   corrida: CorridaDetalle;
 }
+
+/** Las dos composiciones lado a lado para revisar una equivalencia. Sin precios. */
+export interface ComparacionEquivalencia {
+  item_pago: string;
+  apu_codigo: string;
+  turno: string | null;                 // null: el APU no existe
+  invias: { grupo: string; nombre: string; unidad: string; cantidad: number;
+            coincide: boolean }[];
+  apu: { codigo: string; nombre: string; unidad: string; rendimiento: number;
+         coincide: boolean }[];
+}

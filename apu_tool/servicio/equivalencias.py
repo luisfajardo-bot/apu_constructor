@@ -11,7 +11,9 @@ import datetime as dt
 from typing import Optional
 
 from apu_tool.datos.almacen import Almacen
-from apu_tool.dominio.equivalencias_invias import indice_de_biblioteca, triple
+from apu_tool.dominio.equivalencias_invias import (
+    coincidencias, indice_de_biblioteca, triple,
+)
 from apu_tool.dominio.presupuesto_invias import vista_sin_dinero
 from apu_tool.nucleo.models import MatchStatus
 from apu_tool.nucleo.texto import normalizar
@@ -99,6 +101,29 @@ def previa(alm: Almacen, corrida_id: int) -> Optional[dict]:
                                             it.shift)})
     return {"corrida_id": corrida_id, "editable": _editable(meta),
             "renglones": renglones}
+
+
+def comparar(alm: Almacen, corrida_id: int, item_pago: str, apu_codigo: str,
+             turno: str) -> Optional[dict]:
+    """Las dos composiciones lado a lado para el despliegue de un renglón: la del APU
+    INVÍAS (vista sin dinero) y la del APU nuestro, con lo que casa marcado por la misma
+    regla del puntaje. Sin precios. Un ítem o un APU que no existen dan lista vacía."""
+    meta = alm.corridas.get_corrida(corrida_id)
+    if meta is None:
+        return None
+    ref = next((r for r in alm.referencias.apus_de_fuente(_fuente(meta))
+                if r["item"] == item_pago), None)
+    invias = vista_sin_dinero(ref) if ref else []
+    otro = "NOCTURNO" if turno == "DIURNO" else "DIURNO"
+    sh = next((s for s in (turno, otro) if alm.apus.get_apu(apu_codigo, s)), None)
+    comps = (alm.apus.get_components_bulk([(apu_codigo, sh)]).get((apu_codigo, sh), [])
+             if sh else [])
+    de_ref, de_apu = coincidencias(invias, [c.insumo_nombre for c in comps])
+    return {"item_pago": item_pago, "apu_codigo": apu_codigo, "turno": sh,
+            "invias": [{**c, "coincide": i in de_ref} for i, c in enumerate(invias)],
+            "apu": [{"codigo": c.insumo_codigo, "nombre": c.insumo_nombre,
+                     "unidad": c.unidad, "rendimiento": c.rendimiento,
+                     "coincide": j in de_apu} for j, c in enumerate(comps)]}
 
 
 def _turno(codigo: str, pedido: str, pares: set) -> Optional[str]:

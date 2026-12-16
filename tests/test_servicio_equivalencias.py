@@ -165,3 +165,23 @@ def test_cambio_y_apu_borrado(tmp_path):
         "sin_equivalente": False, "confirmado_por": "x",
         "confirmado_en": "2026-12-02T10:00:00"})
     assert svc.previa(alm, cid)["renglones"][0]["estado"] == "apu_borrado"
+
+
+def test_comparar_trae_las_dos_composiciones_sin_dinero(tmp_path):
+    from apu_tool.dominio.privacy import assert_no_money
+    alm, cid = _corrida(tmp_path)
+    c = svc.comparar(alm, cid, "320.1.1", "4556", "NOCTURNO")
+    assert_no_money(c)
+    assert c["turno"] == "DIURNO"          # 4556 no tiene nocturno: cae al gemelo
+    [inv] = c["invias"]
+    assert (inv["grupo"], inv["nombre"], inv["coincide"]) == (
+        "material", "Material de subbase granular", True)
+    assert c["apu"] == [{"codigo": "100", "nombre": "Material granular", "unidad": "M3",
+                         "rendimiento": 1.3, "coincide": True}]
+
+
+def test_comparar_casos_borde(tmp_path):
+    alm, cid = _corrida(tmp_path)
+    c = svc.comparar(alm, cid, "999.9", "NO-EXISTE", "DIURNO")
+    assert (c["invias"], c["apu"], c["turno"]) == ([], [], None)
+    assert svc.comparar(alm, cid + 99, "320.1.1", "4556", "DIURNO") is None

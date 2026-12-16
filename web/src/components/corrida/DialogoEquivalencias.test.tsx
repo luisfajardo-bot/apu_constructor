@@ -9,6 +9,11 @@ vi.mock("@/components/corrida/BuscadorApu", () => ({
       turno: "DIURNO" })}>stub-elegir</button>),
 }));
 
+vi.mock("@/components/corrida/ComparacionInsumos", () => ({
+  default: (p: { itemPago: string; apuCodigo: string | null; turno: string }) => (
+    <div>stub-comparacion {p.itemPago} {String(p.apuCodigo)} {p.turno}</div>),
+}));
+
 function renglon(over: Partial<RenglonEquivalencia> = {}): RenglonEquivalencia {
   return {
     item_pago: "320.1.1", descripcion: "SUBBASE GRANULAR CLASE A", unidad: "m3",
@@ -134,5 +139,26 @@ describe("DialogoEquivalencias", () => {
       expect((screen.getByLabelText("Marcar 320.1.1") as HTMLInputElement).checked).toBe(true);
       expect((screen.getByLabelText("Marcar 330.1.1") as HTMLInputElement).checked).toBe(false);
     });
+  });
+
+  it("desplegar un renglón compara con el APU elegido, también uno a mano", () => {
+    montar(previa([renglon()]));
+    expect(screen.queryByText(/stub-comparacion/)).toBeNull();
+    const ver = screen.getByRole("button", { name: "Ver insumos 320.1.1" });
+    expect(ver.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(ver);
+    expect(ver.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("stub-comparacion 320.1.1 4556 DIURNO")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cambiar 320.1.1" }));
+    fireEvent.click(screen.getByText("stub-elegir"));
+    expect(screen.getByText("stub-comparacion 320.1.1 9999 DIURNO")).toBeTruthy();
+    fireEvent.click(ver);
+    expect(screen.queryByText(/stub-comparacion/)).toBeNull();
+  });
+
+  it("se puede desplegar en solo lectura", () => {
+    montar(previa([renglon()], false));
+    fireEvent.click(screen.getByRole("button", { name: "Ver insumos 320.1.1" }));
+    expect(screen.getByText(/stub-comparacion/)).toBeTruthy();
   });
 });

@@ -66,7 +66,7 @@ mesa de composición ──► chat con el agente (busca, sin dinero) ──► 
 chat de consulta (siempre a mano) ──► IA busca (sin dinero) y escribe marcadores ──► servidor pone las cifras
 
 Interfaces sobre el mismo pipeline (dominio/pipeline.py):
-  interfaz/{cli,gui}.py (local) · servicio/ (FastAPI, 88 endpoints) + web/ (React) para multiusuario
+  interfaz/{cli,gui}.py (local) · servicio/ (FastAPI, 89 endpoints) + web/ (React) para multiusuario
 ```
 
 `apu_tool/config.py` es transversal, fuera de cualquier paquete: rutas, umbrales de
@@ -552,7 +552,11 @@ matching, modelo de IA, clasificación de precios.
   corrida futura la equivalencia entra `auto`. El diálogo «Equivalencias INVÍAS» de la
   corrida (`GET/POST /api/corridas/{id}/equivalencias-invias[/apu]`, consulta/editor)
   propone con `dominio/equivalencias_invias.py` (0,45 nombre + 0,40 composición + 0,15
-  unidad) y confirmar deja las filas `confirmed`, salteando `costo_manual`, `confirmed`
+  unidad; en la composición un equipo casa por su **tipo**, la primera palabra, porque el
+  INVÍAS describe cada equipo distinto a la biblioteca) y cada renglón se despliega con
+  las dos composiciones lado a lado, sin precios (`GET .../equivalencias-invias/comparar`,
+  marcado con `coincidencias`, la misma regla del puntaje): el puntaje no prueba que sean
+  la misma actividad —el 320.1.1 salía con el APU de extendido manual—. Confirmar deja las filas `confirmed`, salteando `costo_manual`, `confirmed`
   con otro APU (salvo el APU de la equivalencia que se reemplaza) y, en «Confirmar
   marcadas», composición en curso. La propuesta lee las referencias por
   `presupuesto_invias.vista_sin_dinero`, que cuenta la mano de obra como

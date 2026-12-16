@@ -54,3 +54,15 @@ def test_corrida_sin_referencias_da_404(tmp_path):
     r = cliente(create_app(almacen=alm), rol="consulta").get(
         f"/api/corridas/{cid}/equivalencias-invias")
     assert r.status_code == 404 and "referencia" in r.json()["detail"]
+
+
+def test_get_comparar(tmp_path):
+    alm, cid = _corrida(tmp_path)
+    cli = cliente(create_app(almacen=alm), rol="consulta")
+    url = f"/api/corridas/{cid}/equivalencias-invias/comparar"
+    r = cli.get(url, params={"item_pago": "320.1.1", "apu_codigo": "4556",
+                             "turno": "DIURNO"})
+    assert r.status_code == 200
+    assert r.json()["apu"][0]["coincide"] is True
+    assert cli.get(f"/api/corridas/{cid + 99}/equivalencias-invias/comparar",
+                   params={"item_pago": "x", "apu_codigo": "y"}).status_code == 404

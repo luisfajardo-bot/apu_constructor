@@ -24,7 +24,10 @@ test("busca por texto y entrega el APU elegido", async () => {
   await waitFor(() =>
     expect(listarApus).toHaveBeenCalledWith({ q: "333", limit: 15 }),
   );
-  fireEvent.click(await screen.findByText("EXCAVACION MANUAL"));
+  const opcion = await screen.findByText("EXCAVACION MANUAL");
+  // Al dejar el puntero encima, el navegador muestra el nombre completo (va truncado).
+  expect(opcion.closest("button")?.getAttribute("title")).toBe("33333 — EXCAVACION MANUAL");
+  fireEvent.click(opcion);
   expect(onElegir).toHaveBeenCalledWith(
     expect.objectContaining({ codigo: "33333", turno: "DIURNO" }),
   );

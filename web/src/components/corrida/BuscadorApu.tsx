@@ -93,6 +93,7 @@ export default function BuscadorApu({
               key={`${apu.codigo}@@${apu.turno}`}
               type="button"
               onClick={() => elegir(apu)}
+              title={`${apu.codigo} — ${apu.nombre}`}
               className="flex w-full items-baseline gap-2 px-2 py-1 text-left text-xs hover:bg-muted"
             >
               <span className="font-mono text-[11px] text-muted-foreground">{apu.codigo}</span>

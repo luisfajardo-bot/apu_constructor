@@ -40,6 +40,7 @@ from apu_tool.servicio import notas as notas_svc
 from apu_tool.servicio import plantillas as plantillas_svc
 from apu_tool.servicio import presencia as presencia_svc
 from apu_tool.servicio import referencias as referencias_svc
+from apu_tool.servicio import equivalencias as equivalencias_svc
 from apu_tool.servicio import transporte as transporte_svc
 from apu_tool.servicio import usuarios as usuarios_svc
 from apu_tool.servicio.auth import requiere_rol
@@ -50,7 +51,8 @@ from apu_tool.servicio.esquemas import (
     AgregarLineasIn, AjusteProyectoIn, ApuEditIn, ApuNuevoIn, BorrarLineasIn,
     CambiosIn, ChatComposicionIn, ChatConsultaIn, ClasificarIn, ComposicionAprobarIn,
     ComposicionEditarIn,
-    ComposicionRechazarIn, ConfirmarIn, ConfirmarLoteIn, EstadoIn, IgualarCostoIn,
+    ComposicionRechazarIn, ConfirmarEquivalenciasIn, ConfirmarIn, ConfirmarLoteIn,
+    EstadoIn, IgualarCostoIn,
     IgualarUmbralIn, InsumoNuevoIn, ListaPreciosIn, NotaEditarIn, NotaNuevaIn,
     QuitarCostoManualIn,
     RebuscarAplicarIn, RolIn, StatusOut,
@@ -630,6 +632,60 @@ def rebuscar_aplicar(cid: int, body: RebuscarAplicarIn,
         raise HTTPException(status_code=409,
                             detail="La corrida está congelada; actívala para volver "
                                    "a buscar APU.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if v is None:
+        raise HTTPException(status_code=404, detail="Corrida no encontrada.")
+    return _json(v)
+
+
+_SIN_REFERENCIAS = "Esta corrida no tiene APUs de referencia INVÍAS."
+
+
+@router.get("/corridas/{cid}/equivalencias-invias")
+def get_equivalencias(cid: int, alm: Almacen = Depends(get_almacen),
+                      _: object = Depends(requiere_rol("consulta"))):
+    """Propuestas de equivalencia ítem de pago -> APU para el diálogo de la corrida.
+    No escribe. Sin dinero."""
+    try:
+        v = equivalencias_svc.previa(alm, cid)
+    except equivalencias_svc.SinReferencias:
+        raise HTTPException(status_code=404, detail=_SIN_REFERENCIAS)
+    if v is None:
+        raise HTTPException(status_code=404, detail="Corrida no encontrada.")
+    return v
+
+
+@router.get("/corridas/{cid}/equivalencias-invias/comparar")
+def comparar_equivalencia(cid: int, item_pago: str, apu_codigo: str,
+                          turno: str = "DIURNO", alm: Almacen = Depends(get_almacen),
+                          _: object = Depends(requiere_rol("consulta"))):
+    """Composición del APU INVÍAS y del APU nuestro lado a lado, con lo que casa
+    marcado, para revisar antes de confirmar. No escribe. Sin dinero."""
+    try:
+        v = equivalencias_svc.comparar(alm, cid, item_pago, apu_codigo, turno)
+    except equivalencias_svc.SinReferencias:
+        raise HTTPException(status_code=404, detail=_SIN_REFERENCIAS)
+    if v is None:
+        raise HTTPException(status_code=404, detail="Corrida no encontrada.")
+    return v
+
+
+@router.post("/corridas/{cid}/equivalencias-invias/apu")
+def confirmar_equivalencias(cid: int, body: ConfirmarEquivalenciasIn,
+                            alm: Almacen = Depends(get_almacen),
+                            actor=Depends(requiere_rol("editor"))):
+    """Guarda las equivalencias y las aplica a las filas de esta corrida. Rol `editor`,
+    más estricto que volver a buscar: la equivalencia es de la biblioteca compartida y
+    decide cómo se arman las licitaciones que vengan."""
+    try:
+        v = equivalencias_svc.confirmar(
+            alm, cid, [e.model_dump() for e in body.equivalencias], body.masivo, actor)
+    except equivalencias_svc.SinReferencias:
+        raise HTTPException(status_code=404, detail=_SIN_REFERENCIAS)
+    except svc.CorridaCongelada:
+        raise HTTPException(status_code=409,
+                            detail="La corrida está congelada; actívala para modificar.")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if v is None:

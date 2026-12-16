@@ -5,6 +5,7 @@ mientras tanto el navegador abre /docs (el contrato de la API).
 """
 from __future__ import annotations
 
+import sys
 import threading
 import webbrowser
 
@@ -28,6 +29,12 @@ def _abrir() -> None:
 
 
 def main() -> None:
+    # En Windows, con la salida redirigida (pipe, un agente), la consola queda en cp1252
+    # y un `print` de progreso con «‐» (U+2010) del pliego tumbaba el armado entero. Un
+    # log nunca debe parar una corrida: lo que la consola no sepa escribir, se escapa.
+    for flujo in (sys.stdout, sys.stderr):
+        if hasattr(flujo, "reconfigure"):
+            flujo.reconfigure(errors="backslashreplace")
     config.ensure_dirs()
     print(f"Armador de APUs — web en http://{HOST}:{PORT}")
     print(f"  Contrato de la API (Swagger): http://{HOST}:{PORT}/docs")

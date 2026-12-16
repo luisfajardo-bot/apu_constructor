@@ -75,6 +75,23 @@ class RebuscarAplicarIn(BaseModel):
     seqs: list[int]
 
 
+class EquivalenciaApuIn(BaseModel):
+    """Una equivalencia ítem de pago -> APU que confirma la persona. La descripción y la
+    unidad son las de la fila: con el ítem de pago forman la clave."""
+    item_pago: str
+    descripcion: str
+    unidad: str
+    apu_codigo: Optional[str] = None
+    sin_equivalente: bool = False
+
+
+class ConfirmarEquivalenciasIn(BaseModel):
+    """`masivo`: viene de «Confirmar marcadas»; ahí se saltean las filas con
+    composición en curso, como en volver a buscar APU."""
+    equivalencias: list[EquivalenciaApuIn]
+    masivo: bool = False
+
+
 class CambioIn(BaseModel):
     insumo_id: int
     precio: float

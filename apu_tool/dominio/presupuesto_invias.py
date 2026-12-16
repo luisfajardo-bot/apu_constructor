@@ -195,6 +195,40 @@ def _tiene_precios(filas: list[list[tuple]], idx: int, cols: dict) -> bool:
                for f in filas[idx + 1:])
 
 
+def vista_sin_dinero(ref: dict) -> list[dict]:
+    """La composición de un APU de referencia SIN dinero: `{grupo, nombre, unidad,
+    cantidad}` por unidad de actividad. Es lo único de la referencia que consumen las
+    equivalencias, el borrador y la IA: nunca `componentes_ref`.
+
+    Sale de columnas que no son dinero (medido en 062 y 064): material `cantidad`;
+    equipo `rendimiento` (horas); mano de obra `trabajadores ÷ rendimiento` —`jornal`
+    y `jornal_total` son de la cuadrilla entera, así que esto da jornales de UNA
+    persona—; transporte `cantidad × distancia`; herramienta menor su porcentaje, con
+    unidad `%MO`. Una fila con `valor` 0 no sale; sin trabajadores o rendimiento la
+    cantidad queda en None (el consumidor avisa)."""
+    out: list[dict] = []
+    for c in ref.get("componentes_ref") or []:
+        if not c.get("valor"):
+            continue
+        grupo = c.get("grupo")
+        if grupo == "material":
+            cantidad, unidad = c.get("cantidad"), c.get("unidad") or ""
+        elif grupo == "equipo":
+            cantidad = c.get("rendimiento")
+            unidad = "%MO" if c.get("es_porcentaje_mo") else "HR"
+        elif grupo == "mano_obra":
+            t, r = c.get("trabajadores") or 0.0, c.get("rendimiento") or 0.0
+            cantidad, unidad = (t / r if t and r else None), "JR"
+        elif grupo == "transporte":
+            cantidad = (c.get("cantidad") or 0.0) * (c.get("distancia") or 0.0)
+            unidad = c.get("unidad") or ""
+        else:
+            continue
+        out.append({"grupo": grupo, "nombre": (c.get("descripcion") or "").strip(),
+                    "unidad": unidad, "cantidad": cantidad or None})
+    return out
+
+
 def _identificacion(filas: list[list[tuple]], hasta: int) -> dict:
     """clave = la primera celda que casa con el patrón de proceso; objeto = el texto
     siguiente en esa columna; region = el primer título `PRESUPUESTO OBRA …`."""

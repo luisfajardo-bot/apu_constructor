@@ -64,7 +64,7 @@ mesa de composición ──► chat con el agente (busca, sin dinero) ──► 
 chat de consulta (siempre a mano) ──► IA busca (sin dinero) y escribe marcadores ──► servidor pone las cifras
 
 Interfaces sobre el mismo pipeline (dominio/pipeline.py):
-  interfaz/{cli,gui}.py (local) · servicio/ (FastAPI, 86 endpoints) + web/ (React) para multiusuario
+  interfaz/{cli,gui}.py (local) · servicio/ (FastAPI, 89 endpoints) + web/ (React) para multiusuario
 ```
 
 `apu_tool/config.py` es transversal, fuera de cualquier paquete: rutas, umbrales de
@@ -90,6 +90,7 @@ matching, modelo de IA, clasificación de precios.
 | `corridas_db.py`  | SQLite de `corridas.db` (estado de corridas en curso) |
 | `composiciones_db.py` | SQLite del expediente de composición (vive en `corridas.db`, repo aparte por dominio, como `carpetas_db.py`) |
 | `referencias_db.py` | SQLite de la biblioteca de APUs de referencia (INVÍAS; vive en `corridas.db`, repo aparte por dominio, LLEVA DINERO) |
+| `equivalencias_db.py` | SQLite de las equivalencias INVÍAS ítem de pago → APU (vive en `corridas.db`, repo aparte por dominio, SIN dinero) |
 | `auditoria_db.py` | SQLite de auditoría (`seguridad.db`) |
 | `notas_db.py`     | SQLite de notas de insumos/APUs (vive en `seguridad.db`, sobrevive a `seed --force`) |
 | `perfiles_db.py`  | SQLite de perfiles (identidad + rol) |
@@ -106,6 +107,7 @@ matching, modelo de IA, clasificación de precios.
 | `licitacion.py`          | lectura de la lista de entrada + generador de ejemplo |
 | `presupuesto.py`         | lectura del Formulario 1 del IDU: capítulos, validación y conciliación |
 | `presupuesto_invias.py`  | lectura de la licitación INVÍAS (hoja PO + hojas de APU): capítulos en dos niveles, contractual sin AIU, conciliación, referencias y `huella` |
+| `equivalencias_invias.py` | propuestas determinísticas de equivalencia ítem de pago INVÍAS → APU (nombre + composición + unidad, sobre la vista sin dinero) y `triple` |
 | `entrada.py`             | registro entidad → lector de presupuesto (único punto de despacho) |
 | `matching.py`            | matcher determinístico (fuzzy, sin dependencias externas) |
 | `cruce.py`               | cruce insumo-de-APU ↔ insumo-de-catálogo por código+nombre |
@@ -141,6 +143,7 @@ matching, modelo de IA, clasificación de precios.
 | `corridas.py`          | lógica de servicio de corridas (armado en vivo, revisión con IA) |
 | `consulta.py`          | chat de consulta, el lado con dinero: reemplaza los marcadores con las cifras de `vista_corrida` y `PricingEngine` |
 | `referencias.py`       | biblioteca de APUs de referencia: guarda la fuente al crear la corrida confirmada y sirve el APU de una fila (lleva dinero, nunca va a la IA) |
+| `equivalencias.py`     | previa y confirmar equivalencias INVÍAS: guarda, audita y aplica a las filas de la corrida con filtros propios (`confirmar_items` no filtra) |
 | `composicion.py`       | lógica de servicio del agente de composición (hermano de `corridas.py`): recuperar, generar (SSE), editar, aprobar, rechazar |
 | `insumos.py`           | lógica de servicio para editar insumos |
 | `insumos_ocultos.py`   | insumos ocultos: eco de un APU, sin uso real (no se borran) |
@@ -538,6 +541,32 @@ matching, modelo de IA, clasificación de precios.
   `APU_INVIAS_062_XLSX`/`APU_INVIAS_064_XLSX`; `seed --force` en SQLite no borra las
   referencias (en Postgres sí, con el `DROP SCHEMA corridas`).
   Spec: `docs/superpowers/specs/2026-12-07-invias-fase-a-design.md`.
+  **Equivalencias (entrega 1, 2026-12-10).** Tabla `equivalencia_apu` (schema
+  corridas, repo `datos/equivalencias_db.py` + `datos/pg/equivalencias_pg.py`, SIN
+  dinero) con clave `(item_pago, descripcion_norm, unidad_norm)` —`normalizar` a
+  secas— y sin turno (el turno es el del ítem, con caída al gemelo).
+  `Assembler.codigo_directo` es la ÚNICA regla de asignación directa (código IDU y, si
+  no, equivalencia con el triple exacto) y la usan el armado y volver a buscar: en una
+  corrida futura la equivalencia entra `auto`. El diálogo «Equivalencias INVÍAS» de la
+  corrida (`GET/POST /api/corridas/{id}/equivalencias-invias[/apu]`, consulta/editor)
+  propone con `dominio/equivalencias_invias.py` (0,45 nombre + 0,40 composición + 0,15
+  unidad; en la composición un equipo casa por su **tipo**, la primera palabra, porque el
+  INVÍAS describe cada equipo distinto a la biblioteca) y cada renglón se despliega con
+  las dos composiciones lado a lado, sin precios (`GET .../equivalencias-invias/comparar`,
+  marcado con `coincidencias`, la misma regla del puntaje): el puntaje no prueba que sean
+  la misma actividad —el 320.1.1 salía con el APU de extendido manual—. Confirmar deja las filas `confirmed`, salteando `costo_manual`, `confirmed`
+  con otro APU (salvo el APU de la equivalencia que se reemplaza) y, en «Confirmar
+  marcadas», composición en curso. La propuesta lee las referencias por
+  `presupuesto_invias.vista_sin_dinero`, que cuenta la mano de obra como
+  `trabajadores ÷ rendimiento`: el jornal de la hoja es de la cuadrilla. Confirmar
+  escribe la equivalencia (con su auditoría) y después asigna las filas en otra
+  transacción: si la asignación falla, la equivalencia queda guardada y volver a
+  confirmar repara (no lo «arregles» con un rollback silencioso). Una fila ya
+  `confirmed` con el mismo APU se saltea sin contarla: no se re-confirma, para no
+  borrarle la revisión. Paso manual en
+  producción: `supabase/migrations/0010_equivalencias_rls.sql`. `seed --force` en
+  Postgres se lleva las equivalencias (`DROP SCHEMA corridas`); en SQLite no.
+  Spec: `docs/superpowers/specs/2026-12-09-invias-equivalencias-design.md`.
 - **Notas de insumos y APUs.** Tabla `nota` en `seguridad.db` / schema `seguridad`, y
   no en precios/apus **a propósito**: `seed --force` reescribe esas dos bases. El dueño es
   un enlace blando por identidad (insumo `codigo|nombre_norm`, APU `codigo|TURNO`), nunca
@@ -646,6 +675,13 @@ precios y el orquestador. Corre `pytest` antes de dar algo por terminado.
   hoja de APU de un capítulo cuyo encabezado declara su AIU (el Rutinario): ahí dividir
   por `1 + AIU` es la única forma de llevarla a sin AIU (`aiu_descontado`). Y no metas una referencia
   (`referencia_apu`, el panel «APU INVÍAS») en un payload hacia la IA: lleva precios.
+- No uses `componentes_ref` de una referencia INVÍAS fuera del lector y del panel: las
+  equivalencias, el borrador y la IA consumen `presupuesto_invias.vista_sin_dinero`. Y
+  no cuentes el jornal de la hoja como de una persona: es de la cuadrilla.
+- No apliques una equivalencia INVÍAS sin el triple exacto (ítem de pago + descripción
+  + unidad): un ítem particular («450.1P») puede ser otra actividad en otro pliego.
+- No asumas que `confirmar_items` filtra: pisa filas `confirmed`, borra `costo_manual`
+  y `revision_json`. Quien lo llama en lote filtra antes (`servicio/equivalencias.py`).
 - No metas una nota en un payload hacia la IA. Es texto libre y lleva montos
   («cotización a $45.000»); `nota`, `notas` y `ultima_nota` están en `_FORBIDDEN_KEYS`
   para que el intento **falle**. Y no calcules el ícono de notas fila por fila: el

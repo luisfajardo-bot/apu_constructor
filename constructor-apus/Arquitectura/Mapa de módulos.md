@@ -43,6 +43,7 @@ flowchart TD
 | `composiciones_db.py` | Acceso a la tabla `composicion` (vive en corridas.db). Implementa |
 | `correcciones.py` | Correcciones de código aplicadas al semillar (normalización mínima). |
 | `corridas_db.py` | Acceso a corridas.db (SQLite): estado de aplicación de un armado en progreso. |
+| `equivalencias_db.py` | Equivalencias INVÍAS confirmadas por personas (vive en corridas.db). Implementa |
 | `migracion_pg.py` | Migración de catálogo SQLite → Postgres (Supabase). Corridas NO se migran. |
 | `notas_db.py` | Acceso SQLite a la tabla `nota` (vive en seguridad.db). Implementa RepositorioNotas. |
 | `perfiles_db.py` | Acceso SQLite a la tabla perfiles (identidad + rol). Implementa RepositorioPerfiles. |
@@ -52,6 +53,7 @@ flowchart TD
 | `pg/composiciones_pg.py` | Backend Postgres del expediente de composición. Implementa RepositorioComposiciones. |
 | `pg/conexion.py` | Pool de conexiones Postgres (Supabase) para el backend de nube. |
 | `pg/corridas_pg.py` | Backend Postgres de corridas. Implementa RepositorioCorridas. Port de corridas_db.py. |
+| `pg/equivalencias_pg.py` | Backend Postgres de las equivalencias INVÍAS. Implementa RepositorioEquivalencias. |
 | `pg/notas_pg.py` | Backend Postgres de notas (seguridad.nota). Espejo 1:1 de datos/notas_db.py. |
 | `pg/perfiles_pg.py` | Acceso Postgres a seguridad.perfiles. Implementa RepositorioPerfiles. Port de perfiles_db. |
 | `pg/precios_pg.py` | Backend Postgres de precios. Implementa RepositorioPrecios. |
@@ -75,6 +77,7 @@ flowchart TD
 | `consulta_chat.py` | Chat de consulta: preguntas de precios y totales sin que la IA vea dinero. |
 | `cruce.py` | Resolución del cruce insumo-de-APU -> insumo-de-catálogo, por código + nombre. |
 | `entrada.py` | Qué lector le toca a cada entidad. El ÚNICO punto de despacho. |
+| `equivalencias_invias.py` | Equivalencias INVÍAS: ítem de pago -> APU nuestro. Propuestas determinísticas. |
 | `integridad.py` | Chequeo de integridad del vínculo APU -> insumo (que cruza las dos bases). |
 | `licitacion.py` | Lectura de la lista de licitación (entrada) y generación de un ejemplo. |
 | `matching.py` | Matcher determinístico de actividades contra el catálogo de APUs. |
@@ -105,6 +108,7 @@ flowchart TD
 | `consulta.py` | Chat de consulta, el lado CON dinero: reemplaza los marcadores que escribió la IA |
 | `corridas.py` | Lógica de la capa de servicio para las corridas (armado web). |
 | `dependencias.py` | Inyección de dependencias de la API: el Almacen vive en app.state. |
+| `equivalencias.py` | Equivalencias INVÍAS (ítem de pago -> APU nuestro): la previa del diálogo de la |
 | `esquemas.py` | DTOs del contrato HTTP. Las respuestas de cuadro/ítems se devuelven como dict. |
 | `insumos.py` | Lógica de servicio para la edición de insumos (precio + fuente). |
 | `insumos_ocultos.py` | Migración: oculta (no borra) del catálogo de insumos los códigos que son un eco |

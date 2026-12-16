@@ -14,6 +14,7 @@ from apu_tool.datos.apus_db import ApusDB
 from apu_tool.datos.carpetas_db import CarpetasDB
 from apu_tool.datos.composiciones_db import ComposicionesDB
 from apu_tool.datos.corridas_db import CorridasDB
+from apu_tool.datos.equivalencias_db import EquivalenciasDB
 from apu_tool.datos.precios_db import PreciosDB
 from apu_tool.datos.referencias_db import ReferenciasDB
 
@@ -34,6 +35,7 @@ class Almacen:
             from apu_tool.datos.pg.carpetas_pg import CarpetasPg
             from apu_tool.datos.pg.composiciones_pg import ComposicionesPg
             from apu_tool.datos.pg.referencias_pg import ReferenciasPg
+            from apu_tool.datos.pg.equivalencias_pg import EquivalenciasPg
             self._cx = Conexion(config.database_url())
             self.precios = PreciosPg(self._cx)
             self.apus = ApusPg(self._cx)
@@ -41,6 +43,7 @@ class Almacen:
             self.carpetas = CarpetasPg(self._cx)
             self.composiciones = ComposicionesPg(self._cx)
             self.referencias = ReferenciasPg(self._cx)
+            self.equivalencias = EquivalenciasPg(self._cx)
             self.perfiles = PerfilesPg(self._cx)
             self.auditoria = AuditoriaPg(self._cx)
             self.notas = NotasPg(self._cx)
@@ -58,6 +61,7 @@ class Almacen:
             self.carpetas = CarpetasDB(corridas_path)
             self.composiciones = ComposicionesDB(corridas_path)
             self.referencias = ReferenciasDB(corridas_path)
+            self.equivalencias = EquivalenciasDB(corridas_path)
             self.perfiles = PerfilesDB(self._seg_path)
             self.auditoria = AuditoriaDB(self._seg_path)
             self.notas = NotasDB(self._seg_path)

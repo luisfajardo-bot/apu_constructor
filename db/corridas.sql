@@ -176,3 +176,24 @@ CREATE TABLE IF NOT EXISTS referencia_apu (
   componentes_ref_json TEXT NOT NULL,
   UNIQUE (fuente_id, item)
 );
+
+-- Equivalencias INVÍAS: ítem de pago -> APU nuestro, confirmadas por una persona.
+-- Compartidas por todas las licitaciones INVÍAS. SIN dinero. La clave lleva
+-- descripción y unidad normalizadas: un ítem particular («450.1P») puede significar
+-- otra cosa en otro pliego, y los dos significados conviven. Sin turno: el turno es el
+-- del ítem. Confirmar el mismo triple lo reemplaza (upsert, conserva el id).
+CREATE TABLE IF NOT EXISTS equivalencia_apu (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_pago        TEXT NOT NULL,
+  descripcion_norm TEXT NOT NULL,
+  unidad_norm      TEXT NOT NULL,
+  descripcion      TEXT NOT NULL DEFAULT '',
+  unidad           TEXT NOT NULL DEFAULT '',
+  apu_codigo       TEXT,
+  sin_equivalente  INTEGER NOT NULL DEFAULT 0,
+  confirmado_por   TEXT NOT NULL DEFAULT '',
+  confirmado_en    TEXT NOT NULL,
+  UNIQUE (item_pago, descripcion_norm, unidad_norm),
+  CHECK ((sin_equivalente = 1 AND apu_codigo IS NULL)
+         OR (sin_equivalente = 0 AND apu_codigo IS NOT NULL))
+);

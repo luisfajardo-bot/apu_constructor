@@ -6,11 +6,13 @@ import ResumenCapitulos from "@/components/corrida/ResumenCapitulos";
 import TablaItems from "@/components/corrida/TablaItems";
 import { DialogoAgregarLineas } from "@/components/corrida/DialogoAgregarLineas";
 import DialogoRebuscar from "@/components/corrida/DialogoRebuscar";
+import DialogoEquivalencias from "@/components/corrida/DialogoEquivalencias";
 import DialogoUmbralCosto from "@/components/corrida/DialogoUmbralCosto";
 import {
   getCorrida, descargarCuadro, congelarCorrida, activarCorrida,
   revisarCorridaStream, aplicarSugerencias, reanudarArmado,
   rebuscarApus, aplicarRebusqueda, igualarPorUmbral,
+  getEquivalencias, confirmarEquivalencias,
 } from "@/api/corridas";
 import type { TransporteCorrida } from "@/lib/tipos";
 import { cop, pct } from "@/lib/moneda";
@@ -19,7 +21,8 @@ import { useCorridaTabla, SIN_APU } from "@/lib/corridaTabla";
 import { useAuth } from "@/lib/auth";
 import { puede } from "@/components/rutas";
 import type {
-  AsignacionIA, CorridaDetalle, ItemCuadro, RebusquedaPrevia, Totales,
+  AsignacionIA, CorridaDetalle, EquivalenciaIn, ItemCuadro, PreviaEquivalencias,
+  RebusquedaPrevia, Totales,
 } from "@/lib/tipos";
 
 const REVISABLE = new Set(["review", "new", "REVIEW", "NEW"]);
@@ -88,6 +91,11 @@ export default function Corrida() {
   const [previaRebusqueda, setPreviaRebusqueda] = useState<RebusquedaPrevia | null>(null);
   const [rebuscando, setRebuscando] = useState(false);
   const [aplicandoRebusqueda, setAplicandoRebusqueda] = useState(false);
+
+  const [previaEquivalencias, setPreviaEquivalencias] =
+    useState<PreviaEquivalencias | null>(null);
+  const [cargandoEquivalencias, setCargandoEquivalencias] = useState(false);
+  const [confirmandoEquivalencias, setConfirmandoEquivalencias] = useState(false);
   const [umbralAbierto, setUmbralAbierto] = useState(false);
   const [aplicandoUmbral, setAplicandoUmbral] = useState(false);
   // Bumpearlo relanza el efecto de carga —y con él la cadena del poll, que se corta
@@ -326,6 +334,55 @@ export default function Corrida() {
     }
   }
 
+  /** Abre el diálogo de equivalencias INVÍAS con las propuestas de hoy. */
+  async function abrirEquivalencias() {
+    if (cargandoEquivalencias) return;          // cinturón contra el doble clic
+    setCargandoEquivalencias(true);
+    try {
+      const p = await getEquivalencias(corridaId);
+      if (montado.current) setPreviaEquivalencias(p);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudieron cargar las equivalencias.");
+    } finally {
+      if (montado.current) setCargandoEquivalencias(false);
+    }
+  }
+
+  /** Confirma y repinta la corrida con lo que devuelve el servidor; el diálogo se
+   *  queda abierto con los estados actualizados. */
+  async function confirmarEquivalenciasDialogo(eqs: EquivalenciaIn[], masivo: boolean) {
+    if (confirmandoEquivalencias) return;
+    setConfirmandoEquivalencias(true);
+    try {
+      const res = await confirmarEquivalencias(corridaId, eqs, masivo);
+      if (!montado.current) return;
+      setCorrida(res.corrida);
+      setPreviaEquivalencias((prev) => prev && {
+        ...prev,
+        renglones: prev.renglones.map((r) => {
+          const g = res.guardadas.find((x) => x.item_pago === r.item_pago
+            && x.descripcion === r.descripcion && x.unidad === r.unidad);
+          return g ? { ...r, estado: g.estado, guardada: g.guardada, anterior: null } : r;
+        }),
+      });
+      const n = res.aplicadas.length;
+      if (n === 0 && res.guardadas.length > 0
+          && res.guardadas.every((g) => g.estado === "sin_equivalente")) {
+        toast.success("Guardado como sin equivalente");
+      } else toast.success(n === 1 ? "Equivalencia guardada; 1 línea asignada"
+        : `Equivalencia guardada; ${n} líneas asignadas`);
+      if (res.salteadas.length > 0) {
+        toast.warning(`${res.salteadas.length} `
+          + (res.salteadas.length === 1 ? "línea no se tocó" : "líneas no se tocaron")
+          + " (confirmadas con otro APU, costo a mano o composición en curso).");
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo confirmar.");
+    } finally {
+      if (montado.current) setConfirmandoEquivalencias(false);
+    }
+  }
+
   /** Pide la previa: qué cambiaría si se rematchea contra la biblioteca de hoy. */
   async function volverABuscar() {
     if (rebuscando) return;          // cinturón contra el doble clic, igual que `revisar`
@@ -471,6 +528,14 @@ export default function Corrida() {
               {revision
                 ? "Revisando…"
                 : `Revisar ${nFilas} ${nFilas === 1 ? "línea" : "líneas"} con IA`}
+            </Button>
+          )}
+          {data.origen?.referencia_fuente_id && (
+            <Button size="sm" variant="outline" disabled={cargandoEquivalencias}
+              title={"Equivalencias ítem de pago INVÍAS → APU nuestro. Lo que confirmes "
+                + "se asigna aquí y se usa al armar las licitaciones que vengan."}
+              onClick={abrirEquivalencias}>
+              {cargandoEquivalencias ? "Cargando…" : "Equivalencias INVÍAS"}
             </Button>
           )}
           {/* Fuera también en `armado_detenido`: mientras el plan esté a medias el
@@ -643,6 +708,17 @@ export default function Corrida() {
           corridaId={corridaId}
           onOpenChange={(v) => { if (!v) setAgregando(false); }}
           onAgregado={(c) => { setCorrida(c); setAgregando(false); }}
+        />
+      )}
+
+      {previaEquivalencias && (
+        <DialogoEquivalencias
+          abierto
+          previa={previaEquivalencias}
+          puedeEditar={puedeEditar}
+          confirmando={confirmandoEquivalencias}
+          onConfirmar={confirmarEquivalenciasDialogo}
+          onCerrar={() => setPreviaEquivalencias(null)}
         />
       )}
 

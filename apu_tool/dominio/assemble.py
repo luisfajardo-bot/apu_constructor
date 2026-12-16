@@ -2,7 +2,8 @@
 Orquestador del pipeline por ítem.
 
 Para cada ítem de la lista de licitación:
-  1. si el ítem trae código del presupuesto y ese APU existe -> AUTO, directo.
+  1. si el ítem trae código del presupuesto, o una equivalencia INVÍAS confirmada, y ese
+     APU existe -> AUTO, directo.
   2. matching determinístico contra el histórico (filtrado por turno):
        >= MATCH_ACCEPT -> AUTO
        >= MATCH_REVIEW -> el mejor candidato, marcado REVIEW
@@ -18,6 +19,7 @@ from typing import Callable, Optional
 
 from apu_tool.dominio.ai_assist import ApuAdvisor
 from apu_tool.datos.almacen import Almacen
+from apu_tool.dominio.equivalencias_invias import triple
 from apu_tool.dominio.matching import Matcher
 from apu_tool.nucleo.models import (
     AssembledApu,
@@ -50,6 +52,9 @@ class Assembler:
         # usa, así que no se deben pagar ahí. Se materializan al primer acceso (armado).
         self._matcher: Optional[Matcher] = None
         self._codigos_apu_cache: Optional[set] = None
+        # Equivalencias INVÍAS (triple -> código), perezosas como el matcher: el
+        # Assembler también se construye para confirmar, y ahí no se usan.
+        self._equivalencias: Optional[dict] = None
 
     @property
     def matcher(self) -> Matcher:
@@ -63,18 +68,44 @@ class Assembler:
             self._codigos_apu_cache = {cod for cod, _, _ in self.alm.apus.apu_index()}
         return self._codigos_apu_cache
 
+    @property
+    def equivalencias(self) -> dict:
+        if self._equivalencias is None:
+            self._equivalencias = {
+                (e["item_pago"], e["descripcion_norm"], e["unidad_norm"]):
+                    e["apu_codigo"]
+                for e in self.alm.equivalencias.listar_apu()
+                if not e["sin_equivalente"]}
+        return self._equivalencias
+
+    def codigo_directo(self, item: LicitacionItem) -> Optional[tuple[str, str]]:
+        """La ÚNICA regla de asignación directa, sin fuzzy ni IA: el código del
+        presupuesto (IDU) y, si no, la equivalencia INVÍAS confirmada con el triple
+        exacto. La usan `assemble_item` y `servicio/corridas.py::rebuscar`; dos copias
+        de la regla se separan con el tiempo. (código, explicación) o None."""
+        if item.codigo_sugerido and item.codigo_sugerido in self._codigos_apu:
+            return (item.codigo_sugerido,
+                    f"Armado por código del presupuesto ({item.codigo_sugerido}).")
+        clave = triple(item)
+        codigo = self.equivalencias.get(clave) if clave else None
+        if codigo and codigo in self._codigos_apu:
+            return (codigo,
+                    f"Equivalencia INVÍAS {item.item_pago_original} → {codigo}.")
+        return None
+
     # ------------------------------------------------------------------ items
     def assemble_item(self, item: LicitacionItem,
                       match_result: Optional[MatchResult] = None) -> AssembledApu:
         # `match_result`: si se pasa el MatchResult ya calculado (p. ej. el stream lo
         # calcula una vez para mostrar candidatos), se reusa en vez de re-correr el
         # matcher — mismo resultado, sin el doble match. Si es None, se calcula aquí.
-        # Armado por código directo (presupuesto): si el ítem trae un código IDU y
-        # ese APU existe, se usa directo — el código es autoritativo, sin fuzzy/IA.
-        if item.codigo_sugerido and item.codigo_sugerido in self._codigos_apu:
-            return self._build(
-                item, item.codigo_sugerido, item.shift, MatchStatus.AUTO, 1.0,
-                f"Armado por código del presupuesto ({item.codigo_sugerido}).")
+        # Asignación directa (código del presupuesto o equivalencia INVÍAS): el código
+        # es autoritativo, sin fuzzy/IA. Si el APU no existe en el turno del ítem,
+        # `_build` cae al gemelo.
+        directo = self.codigo_directo(item)
+        if directo:
+            return self._build(item, directo[0], item.shift, MatchStatus.AUTO, 1.0,
+                               directo[1])
 
         result = match_result if match_result is not None else self.matcher.match(item)
 

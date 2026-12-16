@@ -194,6 +194,23 @@ CREATE TABLE IF NOT EXISTS corridas.referencia_apu (
     UNIQUE (fuente_id, item)
 );
 
+-- Equivalencias INVÍAS. Equivalente a la tabla de db/corridas.sql. SIN dinero.
+CREATE TABLE IF NOT EXISTS corridas.equivalencia_apu (
+    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    item_pago        TEXT NOT NULL,
+    descripcion_norm TEXT NOT NULL,
+    unidad_norm      TEXT NOT NULL,
+    descripcion      TEXT NOT NULL DEFAULT '',
+    unidad           TEXT NOT NULL DEFAULT '',
+    apu_codigo       TEXT,
+    sin_equivalente  BOOLEAN NOT NULL DEFAULT FALSE,
+    confirmado_por   TEXT NOT NULL DEFAULT '',
+    confirmado_en    TEXT NOT NULL,
+    UNIQUE (item_pago, descripcion_norm, unidad_norm),
+    CHECK ((sin_equivalente AND apu_codigo IS NULL)
+           OR (NOT sin_equivalente AND apu_codigo IS NOT NULL))
+);
+
 -- Bootstrap "Sin clasificar" + backfill de corridas sin carpeta (idempotente).
 INSERT INTO corridas.carpeta (nombre, creada_en)
     SELECT 'Sin clasificar', to_char(now(), 'YYYY-MM-DD"T"HH24:MI:SS')

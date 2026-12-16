@@ -6,12 +6,16 @@ import type {
   CorridaDetalle,
   CorridaEncolada,
   CorridaResumen,
+  EquivalenciaIn,
   DetalleItem,
   LineaNueva,
+  PreviaEquivalencias,
+  ComparacionEquivalencia,
   PreviaPresupuesto,
   PreviewLineas,
   ProgresoRevision,
   RebusquedaPrevia,
+  ResultadoEquivalencias,
   ResumenRevision,
   VeredictoIA,
 } from "@/lib/tipos";
@@ -293,4 +297,26 @@ export async function revisarCorridaStream(
   });
   if (!resumen) throw new Error("La revisión no terminó correctamente.");
   return resumen;
+}
+
+/** Propuestas de equivalencia ítem de pago -> APU (INVÍAS). 404 si la corrida no
+ *  tiene APUs de referencia. */
+export function getEquivalencias(id: number): Promise<PreviaEquivalencias> {
+  return apiGet<PreviaEquivalencias>(`/corridas/${id}/equivalencias-invias`);
+}
+
+/** Composición del APU INVÍAS de un ítem de pago y la de un APU nuestro, lado a lado. */
+export function getComparacionEquivalencia(
+  id: number, itemPago: string, apuCodigo: string, turno: string,
+): Promise<ComparacionEquivalencia> {
+  const q = new URLSearchParams({ item_pago: itemPago, apu_codigo: apuCodigo, turno });
+  return apiGet<ComparacionEquivalencia>(`/corridas/${id}/equivalencias-invias/comparar?${q}`);
+}
+
+/** Guarda las equivalencias y las aplica a las filas de esta corrida. */
+export function confirmarEquivalencias(
+  id: number, equivalencias: EquivalenciaIn[], masivo: boolean,
+): Promise<ResultadoEquivalencias> {
+  return apiPost<ResultadoEquivalencias>(
+    `/corridas/${id}/equivalencias-invias/apu`, { equivalencias, masivo });
 }

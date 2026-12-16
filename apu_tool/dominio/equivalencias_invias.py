@@ -60,18 +60,65 @@ class ApuBiblioteca:
     componentes: tuple[str, ...]          # nombres de los insumos del APU
 
 
-def _composicion_ref(componentes: list[dict]) -> list[frozenset]:
-    """Tokens de los materiales y equipos INVÍAS, sin la herramienta menor: la mano de
-    obra y el transporte son genéricos y no distinguen un APU de otro."""
-    return [t for t in (tokens(c["nombre"]) for c in componentes
-                        if c["grupo"] in ("material", "equipo")
-                        and c["unidad"] != "%MO") if t]
+# Primeras palabras que no dicen qué equipo es: con ellas el tipo no decide.
+_TIPOS_GENERICOS = frozenset({"EQUIPO", "MAQUINA", "HERRAMIENTA", "MATERIAL"})
+_JACCARD_COMPONENTE = 0.5
+
+
+def _tipo(nombre: str) -> Optional[str]:
+    """El tipo de un equipo: su primera palabra con significado. El INVÍAS escribe
+    «Motoniveladora potencia 215 HP, ancho de cuchilla…» y la biblioteca «MOTONIVELADORA
+    - MASA DE 16 A 18 TONELADAS…»: por descripción completa no casan nunca."""
+    for t in normalize(nombre or "").split():
+        if len(t) > 1 and t not in PALABRAS_VACIAS:
+            return None if t in _TIPOS_GENERICOS else t
+    return None
+
+
+def _rasgo(c: dict) -> Optional[tuple[frozenset, Optional[str]]]:
+    """(tokens, tipo) de un material o equipo INVÍAS; None para lo que no cuenta: la
+    herramienta menor, la mano de obra y el transporte, que son genéricos y no
+    distinguen un APU de otro. Solo un equipo tiene tipo."""
+    if c["grupo"] not in ("material", "equipo") or c["unidad"] == "%MO":
+        return None
+    t = tokens(c["nombre"])
+    if not t:
+        return None
+    return t, (_tipo(c["nombre"]) if c["grupo"] == "equipo" else None)
+
+
+def _casa(rasgo: tuple, tok: frozenset, tipo: Optional[str]) -> bool:
+    """LA regla: un componente INVÍAS casa con uno nuestro por nombre (jaccard) o, si es
+    equipo, por tipo. `coincidencias` la usa tal cual; `_hits` la aplica por índice."""
+    t, tp = rasgo
+    return jaccard(t, tok) >= _JACCARD_COMPONENTE or (tp is not None and tp == tipo)
+
+
+def _composicion_ref(componentes: list[dict]) -> list[tuple[frozenset, Optional[str]]]:
+    return [r for r in map(_rasgo, componentes) if r]
+
+
+def coincidencias(componentes: list[dict], nombres_apu: list[str]) -> tuple[set, set]:
+    """Qué renglones casan entre la vista sin dinero de una referencia y los nombres de
+    los componentes de un APU nuestro: (índices en `componentes`, índices en
+    `nombres_apu`). Misma regla que el puntaje."""
+    nuestros = [(tokens(n), _tipo(n)) for n in nombres_apu]
+    de_ref, de_apu = set(), set()
+    for i, c in enumerate(componentes):
+        r = _rasgo(c)
+        if r is None:
+            continue
+        for j, (tok, tipo) in enumerate(nuestros):
+            if _casa(r, tok, tipo):
+                de_ref.add(i)
+                de_apu.add(j)
+    return de_ref, de_apu
 
 
 def _por_que(nombre: float, hits: int, total: int, unidad_igual: bool) -> str:
     partes = [f"nombre {nombre:.2f}".replace(".", ",")]
     if total:
-        partes.append(f"materiales {hits} de {total}")
+        partes.append(f"insumos {hits} de {total}")
     partes.append("unidad igual" if unidad_igual else "unidad distinta")
     return " · ".join(partes)
 
@@ -99,17 +146,28 @@ class IndiceBiblioteca:
             for tc in tcs:
                 for t in tc:
                     self._comp_por_token[t].append((i, tc))
+        # tipo de equipo -> APUs con algún componente de ese tipo.
+        self._por_tipo: dict[str, set[int]] = defaultdict(set)
+        for i, a in enumerate(apus):
+            for n in a.componentes:
+                tp = _tipo(n)
+                if tp:
+                    self._por_tipo[tp].add(i)
 
-    def _hits(self, rc: list[frozenset], shift: str) -> dict[int, int]:
-        """APU -> cuántos materiales INVÍAS tienen algún componente suyo con jaccard >= 0.5."""
+    def _hits(self, rc: list[tuple], shift: str) -> dict[int, int]:
+        """APU -> cuántos materiales y equipos INVÍAS casan (`_casa`) con algún
+        componente suyo."""
         hits: dict[int, int] = defaultdict(int)
-        for c in rc:
+        for c, tipo in rc:
             vistos: set[int] = set()
             for t in c:
                 for i, x in self._comp_por_token.get(t, ()):
                     if (i not in vistos and self.apus[i].shift == shift
-                            and jaccard(c, x) >= 0.5):
+                            and jaccard(c, x) >= _JACCARD_COMPONENTE):
                         vistos.add(i)
+            if tipo:
+                vistos |= {i for i in self._por_tipo.get(tipo, ())
+                           if self.apus[i].shift == shift}
             for i in vistos:
                 hits[i] += 1
         return hits
@@ -137,7 +195,7 @@ class IndiceBiblioteca:
         ru = unidad_norm(unidad)
         nd, td = normalize(descripcion), _tokens_rel(descripcion)
         pre: set[int] = set()
-        for t in rt.union(*rc):
+        for t in rt.union(*(c for c, _tipo_c in rc)):
             pre |= self._por_token.get(t, set())
         # Primero lo barato, con una cota superior del puntaje; `similarity` (difflib, lo
         # caro) solo mientras la cota todavía pueda entrar al top. La cota de

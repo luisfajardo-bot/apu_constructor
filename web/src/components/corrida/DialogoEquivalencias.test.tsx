@@ -17,7 +17,7 @@ function renglon(over: Partial<RenglonEquivalencia> = {}): RenglonEquivalencia {
     estado: "propuesta", guardada: null, anterior: null,
     candidatos: [{ apu_codigo: "4556", apu_nombre: "SUBBASE GRANULAR CLASE A SBG_A",
                    unidad: "M3", turno: "DIURNO", puntaje: 0.44,
-                   por_que: "nombre 0,35 · materiales 2 de 6 · unidad igual",
+                   por_que: "nombre 0,35 · insumos 2 de 6 · unidad igual",
                    unidad_igual: true }],
     ...over,
   };
@@ -38,7 +38,7 @@ describe("DialogoEquivalencias", () => {
     montar(previa([renglon()]));
     expect(screen.getByText("3 PAVIMENTOS")).toBeTruthy();
     expect(screen.getByText(/4556/)).toBeTruthy();
-    expect(screen.getByText(/materiales 2 de 6/)).toBeTruthy();
+    expect(screen.getByText(/insumos 2 de 6/)).toBeTruthy();
   });
 
   it("Confirmar manda la propuesta del renglón, no masivo", () => {

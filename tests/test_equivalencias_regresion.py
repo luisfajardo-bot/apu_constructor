@@ -55,7 +55,10 @@ import time
 from apu_tool import config
 from apu_tool.dominio.equivalencias_invias import indice_de_biblioteca
 
-PARES = {"320.1.1": "4556", "330.1.1": "4487", "460.1P": "7751", "661.1.3": "3978",
+# Pares revisados contra la composición. El 320.1.1 se extiende con motoniveladora
+# (4161), no a mano (4556, el que salía por nombre). El 330.1.1 no está: la biblioteca
+# no tiene base clase A mecanizada sin reciclado.
+PARES = {"320.1.1": "4161", "460.1P": "7751", "661.1.3": "3978",
          "701.1.1": "5241", "700.1P": "5225"}
 
 

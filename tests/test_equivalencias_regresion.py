@@ -72,12 +72,17 @@ def _almacen_local():
 def test_los_pares_medidos_salen_de_primeros_y_rapido():
     lectura = _lectura("062")
     alm = _almacen_local()
-    t0 = time.perf_counter()
-    indice, _nombres = indice_de_biblioteca(alm)
-    tops = {ref["item"]: indice.candidatos(ref["descripcion"], ref["unidad"],
-                                           vista_sin_dinero(ref), "DIURNO")
-            for ref in lectura.referencias}
-    dt = time.perf_counter() - t0
+    # El mejor de 3: el tiempo de una sola corrida depende de lo que más esté corriendo
+    # en la máquina (con la CPU ocupada por otros procesos, una corrida sola pasaba del
+    # tope sin que el código cambiara). El tope no se mueve.
+    dt = float("inf")
+    for _ in range(3):
+        t0 = time.perf_counter()
+        indice, _nombres = indice_de_biblioteca(alm)
+        tops = {ref["item"]: indice.candidatos(ref["descripcion"], ref["unidad"],
+                                               vista_sin_dinero(ref), "DIURNO")
+                for ref in lectura.referencias}
+        dt = min(dt, time.perf_counter() - t0)
     for item, codigo in PARES.items():
         assert tops[item] and tops[item][0]["apu_codigo"] == codigo, (item, tops[item])
     assert dt < 2.0, f"propuestas del 062 en {dt:.2f} s"

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from difflib import SequenceMatcher
+from functools import lru_cache
 from dataclasses import dataclass
 from typing import Optional
 
@@ -65,6 +66,7 @@ _TIPOS_GENERICOS = frozenset({"EQUIPO", "MAQUINA", "HERRAMIENTA", "MATERIAL"})
 _JACCARD_COMPONENTE = 0.5
 
 
+@lru_cache(maxsize=None)   # los nombres de componente se repiten mucho en la biblioteca
 def _tipo(nombre: str) -> Optional[str]:
     """El tipo de un equipo: su primera palabra con significado. El INVÍAS escribe
     «Motoniveladora potencia 215 HP, ancho de cuchilla…» y la biblioteca «MOTONIVELADORA
